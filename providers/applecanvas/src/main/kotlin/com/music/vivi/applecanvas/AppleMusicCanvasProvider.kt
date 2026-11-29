@@ -358,14 +358,22 @@ object AppleMusicCanvasProvider {
 
                 val ev = attributes["editorialVideo"]?.jsonObject
                 if (ev != null) {
-                    val hlsUrl = extractEditorialVideoUrl(ev)
-                    if (!hlsUrl.isNullOrBlank()) {
+                    val videos = extractEditorialVideos(ev)
+                    val primary = videos.square ?: videos.tall
+                    if (!primary.isNullOrBlank()) {
                         val name = attributes["name"]?.jsonPrimitive?.contentOrNull
                         val collName = attributes["collectionName"]?.jsonPrimitive?.contentOrNull
 
                         val resolvedAlbumName = if (type == "songs") collName else name
-                        AppleCanvasLogger.d("Found direct editorialVideo for $name (ID: $targetAlbumId)")
-                        return@runCatching CanvasArtwork(name, resultArtistName, targetAlbumId, albumName = resolvedAlbumName, animated = hlsUrl)
+                        AppleCanvasLogger.d("Found direct editorialVideo for $name (ID: $targetAlbumId, tall=${videos.tall != null})")
+                        return@runCatching CanvasArtwork(
+                            name = name,
+                            artist = resultArtistName,
+                            albumId = targetAlbumId,
+                            albumName = resolvedAlbumName,
+                            animated = primary,
+                            tallAnimated = videos.tall,
+                        )
                     }
                 }
 
@@ -439,10 +447,18 @@ object AppleMusicCanvasProvider {
 
             val ev = attributes?.get("editorialVideo")?.jsonObject
             if (ev != null) {
-                val url = extractEditorialVideoUrl(ev)
-                if (!url.isNullOrBlank()) {
-                    AppleCanvasLogger.d("found editorialVideo for $finalTitle (album: $albumName, id: $albumId)")
-                    return@runCatching CanvasArtwork(finalTitle, finalArtist, albumId, albumName = albumName, animated = url)
+                val videos = extractEditorialVideos(ev)
+                val primary = videos.square ?: videos.tall
+                if (!primary.isNullOrBlank()) {
+                    AppleCanvasLogger.d("found editorialVideo for $finalTitle (album: $albumName, id: $albumId, tall=${videos.tall != null})")
+                    return@runCatching CanvasArtwork(
+                        name = finalTitle,
+                        artist = finalArtist,
+                        albumId = albumId,
+                        albumName = albumName,
+                        animated = primary,
+                        tallAnimated = videos.tall,
+                    )
                 }
             }
 
@@ -534,26 +550,26 @@ object AppleMusicCanvasProvider {
         }.getOrDefault("")
     }
 
-    private fun extractEditorialVideoUrl(ev: JsonObject): String? {
-        val assets = listOf(
-            ev["motionDetailRaw"]?.jsonObject,
-            ev["motionDetailSquare"]?.jsonObject,
-            ev["motionDetailTall"]?.jsonObject,
-            ev["motionDetailStatic"]?.jsonObject
-        ).filterNotNull()
+    private data class EditorialVideos(val square: String?, val tall: String?)
 
-        for (asset in assets) {
-
-            val video = asset["video"]?.jsonPrimitive?.contentOrNull
-                ?: asset["videoUrl"]?.jsonPrimitive?.contentOrNull
-                ?: asset["hlsUrl"]?.jsonPrimitive?.contentOrNull
-                ?: asset["url"]?.jsonPrimitive?.contentOrNull
-
-            if (!video.isNullOrBlank()) return video
+    private fun extractEditorialVideos(ev: JsonObject): EditorialVideos {
+        fun pick(vararg keys: String): String? {
+            for (key in keys) {
+                val asset = ev[key]?.jsonObject ?: continue
+                val video = asset["video"]?.jsonPrimitive?.contentOrNull
+                    ?: asset["videoUrl"]?.jsonPrimitive?.contentOrNull
+                    ?: asset["hlsUrl"]?.jsonPrimitive?.contentOrNull
+                    ?: asset["url"]?.jsonPrimitive?.contentOrNull
+                if (!video.isNullOrBlank()) return video
+            }
+            return null
         }
-
-        AppleCanvasLogger.d("editorialVideo found but no video link in assets: ${ev.keys}")
-        return null
+        val square = pick("motionDetailSquare", "motionDetailRaw", "motionDetailStatic")
+        val tall = pick("motionDetailTall", "motionDetailTallRaw")
+        if (square == null && tall == null) {
+            AppleCanvasLogger.d("editorialVideo found but no video link in assets: ${ev.keys}")
+        }
+        return EditorialVideos(square = square, tall = tall)
     }
 
     private fun cacheKey(prefix: String, vararg parts: String): String {

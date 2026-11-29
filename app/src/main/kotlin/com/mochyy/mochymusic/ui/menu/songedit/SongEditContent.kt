@@ -44,6 +44,14 @@ import com.mochyy.mochymusic.eq.AudioLabStore
 import com.mochyy.mochymusic.eq.EqPresets
 import com.mochyy.mochymusic.lyrics.LyricsProviderRegistry
 import com.mochyy.mochymusic.lyrics.LyricsUtils
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.mochyy.mochymusic.songedit.CustomAnimatedCovers
+import com.mochyy.mochymusic.ui.component.TopToaster
+import com.mochyy.mochymusic.ui.player.CanvasArtworkPlaybackCache
+import kotlinx.coroutines.launch
 import com.mochyy.mochymusic.songedit.SongEdits
 import com.mochyy.mochymusic.ui.component.RemoteFocus
 import com.mochyy.mochymusic.ui.component.SheetIcon
@@ -129,6 +137,11 @@ internal fun SongEditContent(state: SongEditState, audioLab: AudioLabStore) {
         SheetLabel(stringResource(R.string.song_edit_video))
         Spacer(Modifier.height(LabelGap))
         VideoRow(songId = state.songId, onClick = { showVideoPicker = true })
+
+        Spacer(Modifier.height(SectionGap))
+        SheetLabel("Custom animated album art")
+        Spacer(Modifier.height(LabelGap))
+        AnimatedCoverSection(songId = state.songId)
     }
 
     if (showVideoPicker) {
@@ -345,5 +358,114 @@ private fun VideoRow(songId: String, onClick: () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         Text(text = stringResource(status), color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
+    }
+}
+
+
+@Composable
+private fun AnimatedCoverSection(songId: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            CustomAnimatedCovers.ensureLoaded(context)
+        }
+    }
+    val all by CustomAnimatedCovers.all.collectAsState()
+    val entry = all[songId]
+
+    val pickSquare = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val ok = CustomAnimatedCovers.set(context, songId, tall = false, picked = uri)
+                CanvasArtworkPlaybackCache.remove(songId)
+                TopToaster.show(
+                    if (ok) "Saved 1:1 animated album art" else "Couldn't load selected file",
+                    iconRes = R.drawable.sparks,
+                )
+            }
+        }
+    }
+    val pickTall = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val ok = CustomAnimatedCovers.set(context, songId, tall = true, picked = uri)
+                CanvasArtworkPlaybackCache.remove(songId)
+                TopToaster.show(
+                    if (ok) "Saved 3:4 animated album art" else "Couldn't load selected file",
+                    iconRes = R.drawable.sparks,
+                )
+            }
+        }
+    }
+
+    val mimeTypes = arrayOf("video/mp4", "video/webm", "video/quicktime", "video/x-matroska", "image/gif", "image/webp")
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        AnimatedCoverRow(
+            title = "1:1 Animated Art (Square)",
+            hasCustom = !entry?.squareUri.isNullOrBlank(),
+            onPick = { pickSquare.launch(mimeTypes) },
+            onClear = {
+                scope.launch {
+                    CustomAnimatedCovers.clear(context, songId, tall = false)
+                    CanvasArtworkPlaybackCache.remove(songId)
+                    TopToaster.show("Cleared 1:1 animated album art", iconRes = R.drawable.sparks)
+                }
+            },
+        )
+        AnimatedCoverRow(
+            title = "3:4 Animated Art (Tall)",
+            hasCustom = !entry?.tallUri.isNullOrBlank(),
+            onPick = { pickTall.launch(mimeTypes) },
+            onClear = {
+                scope.launch {
+                    CustomAnimatedCovers.clear(context, songId, tall = true)
+                    CanvasArtworkPlaybackCache.remove(songId)
+                    TopToaster.show("Cleared 3:4 animated album art", iconRes = R.drawable.sparks)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun AnimatedCoverRow(
+    title: String,
+    hasCustom: Boolean,
+    onPick: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MenuRowSurface)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = RemoteFocus,
+                onClick = onPick,
+            )
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+    ) {
+        SheetIcon(R.drawable.sparks)
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = if (hasCustom) "Custom video/GIF set · tap to replace" else "Tap to pick MP4, WebM, or GIF",
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 12.sp,
+            )
+        }
+        if (hasCustom) {
+            Spacer(Modifier.width(8.dp))
+            ValuePill(text = "Clear", description = "Clear $title", onClick = onClear)
+        }
     }
 }

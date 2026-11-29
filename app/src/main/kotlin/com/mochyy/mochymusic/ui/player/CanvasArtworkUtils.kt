@@ -67,6 +67,11 @@ object CanvasArtworkPlaybackCache {
     }
 
     @Synchronized
+    fun remove(mediaId: String) {
+        map.remove(mediaId)
+    }
+
+    @Synchronized
     fun clear() {
         map.clear()
     }
@@ -102,7 +107,7 @@ internal suspend fun findCanvas(
     val order = context.dataStore[CanvasOrderKey].toEnum(CanvasOrder.APPLE_TIDAL_SPOTIFY)
     val spotify = context.dataStore.get(SpotifyCanvasKey, false)
     val key = if (context.dataStore.get(KeepCanvasesKey, true)) {
-        CanvasLookupStore.keyFor("${order.name}/$spotify", storefront, title, artist, album, durationSec)
+        CanvasLookupStore.keyFor("v2/${order.name}/$spotify", storefront, title, artist, album, durationSec)
     } else null
     if (key != null) CanvasLookupStore.find(context, key)?.let { return it.artwork }
     val found = withContext(Dispatchers.IO) {
@@ -120,6 +125,7 @@ internal suspend fun findCanvas(
 
 // the song's animated cover from the cache, else from the sources, kept for next time; the names are cleaned off the main thread
 internal suspend fun findCanvasCached(context: Context, mediaId: String, title: String, artist: String, durationSec: Int?): CanvasArtwork? {
+    com.mochyy.mochymusic.songedit.CustomAnimatedCovers.get(context, mediaId)?.toCanvasArtwork()?.let { return it }
     CanvasArtworkPlaybackCache.get(mediaId)?.let { return it }
     val (cleanTitle, cleanArtist) = withContext(Dispatchers.Default) { normalizeCanvasSongTitle(title) to normalizeCanvasArtistName(artist) }
     if (cleanTitle.length < 2 || cleanArtist.length < 2) return null

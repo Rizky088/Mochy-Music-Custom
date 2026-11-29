@@ -13,7 +13,11 @@ data class CanvasArtwork(
     val static: String? = null,
     val animated: String? = null,
     val videoUrl: String? = null,
+    val tallAnimated: String? = null,
 ) {
     val preferredAnimationUrl: String?
-        get() = animated ?: videoUrl
+        get() = animated ?: tallAnimated ?: videoUrl
+
+    fun animationUrl(preferTall: Boolean): String? =
+        if (preferTall) (tallAnimated ?: animated ?: videoUrl) else (animated ?: tallAnimated ?: videoUrl)
 }

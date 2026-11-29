@@ -29,6 +29,7 @@ import com.mochyy.mochymusic.constants.CanvasThumbnailAnimationKey
 import com.mochyy.mochymusic.constants.CanvasWifiOnlyKey
 import com.mochyy.mochymusic.constants.DisableVideoAutoplayKey
 import com.mochyy.mochymusic.constants.KeepCanvasesKey
+import com.mochyy.mochymusic.constants.PreferTallCanvasKey
 import com.mochyy.mochymusic.constants.NotificationLyricsKey
 import com.mochyy.mochymusic.constants.LyricsHighBloomKey
 import com.mochyy.mochymusic.constants.LyricsSoftLightKey
@@ -279,6 +280,7 @@ private fun canvasItems(navController: NavController): List<SettingsItem> {
     val (canvasWifiOnly, onCanvasWifiOnlyChange) = rememberPreference(CanvasWifiOnlyKey, defaultValue = true)
     val (canvasBest, onCanvasBestChange) = rememberPreference(CanvasBestQualityKey, defaultValue = true)
     val (keepCanvases, onKeepCanvasesChange) = rememberPreference(KeepCanvasesKey, defaultValue = true)
+    val (preferTallCanvas, onPreferTallCanvasChange) = rememberPreference(PreferTallCanvasKey, defaultValue = true)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val (canvasOrder, onCanvasOrderChange) = rememberEnumPreference(CanvasOrderKey, defaultValue = CanvasOrder.APPLE_TIDAL_SPOTIFY)
@@ -296,6 +298,15 @@ private fun canvasItems(navController: NavController): List<SettingsItem> {
             icon = painterResource(R.drawable.sparks),
             checked = canvasEnabled,
             onCheckedChange = onCanvasEnabledChange,
+        ),
+        switchItem(
+            key = "3:4 animated album art",
+            title = "3:4 animated album art",
+            description = "Use 3:4 tall animated covers on full-bleed covers when available",
+            icon = painterResource(R.drawable.sparks),
+            checked = preferTallCanvas,
+            onCheckedChange = onPreferTallCanvasChange,
+            subOptionOf = canvasEnabled,
         ),
         SettingsItem(
             title = { Text(stringResource(R.string.canvas_order)) },

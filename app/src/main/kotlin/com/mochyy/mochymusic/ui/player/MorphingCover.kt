@@ -1126,6 +1126,7 @@ fun MorphingCover(
                                 trackInfo = info,
                                 alternateStyle = alternateStyle,
                                 isDiscStyle = isDiscStyle,
+                                preferTallSurface = coverStyle == PlayerCoverStyle.EDGE_TO_EDGE,
                                 editMode = editMode,
                                 progressProvider = progressProvider,
                                 // a squared card keeps its canvas the whole way down, it only fades as it lands in the mini player
@@ -2053,6 +2054,7 @@ private fun CoverCanvasLayer(
     onShowingChange: ((Boolean) -> Unit)? = null,
     // the playing song's canvas tells the player's menu what size it plays
     feedsMenu: Boolean = false,
+    preferTallSurface: Boolean = true,
 ) {
     val context = LocalContext.current
     val sizeOwner = remember { Any() }
@@ -2060,10 +2062,32 @@ private fun CoverCanvasLayer(
     LaunchedEffect(feedsMenu, playingSide) { PlayerCanvasPlayback.report(sizeOwner, if (feedsMenu) playingSide else 0) }
     DisposableEffect(Unit) { onDispose { PlayerCanvasPlayback.report(sizeOwner, 0) } }
     val playerConnection = LocalPlayerConnection.current
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.mochyy.mochymusic.songedit.CustomAnimatedCovers.ensureLoaded(context)
+        }
+    }
+    val customCovers by com.mochyy.mochymusic.songedit.CustomAnimatedCovers.all.collectAsState()
+    val customArtwork = remember(customCovers, trackInfo.mediaId) {
+        customCovers[trackInfo.mediaId]?.toCanvasArtwork()
+    }
     var canvasArtwork by remember(trackInfo.mediaId) { mutableStateOf<CanvasArtwork?>(null) }
     val canvasEnabled = rememberPreference(CanvasThumbnailAnimationKey, defaultValue = true).value && !alternateStyle
     val canvasWifiOnly by rememberPreference(CanvasWifiOnlyKey, defaultValue = true)
-    LaunchedEffect(trackInfo.mediaId, trackInfo.title, trackInfo.artist, canvasEnabled, canvasWifiOnly) {
+    val preferTallCanvas by rememberPreference(com.mochyy.mochymusic.constants.PreferTallCanvasKey, defaultValue = true)
+    val useTall = preferTallCanvas && preferTallSurface
+    val effectiveArtwork = customArtwork ?: canvasArtwork
+    val activeUrl = remember(effectiveArtwork, useTall) { effectiveArtwork?.animationUrl(preferTall = useTall) }
+    val fallbackUrl = remember(effectiveArtwork, activeUrl) {
+        effectiveArtwork?.preferredAnimationUrl?.takeIf { it != activeUrl }
+    }
+    val isAnimatedImage = remember(activeUrl) {
+        val path = activeUrl?.lowercase()?.substringBefore('?').orEmpty()
+        path.endsWith(".gif") || path.endsWith(".webp")
+    }
+
+    LaunchedEffect(trackInfo.mediaId, trackInfo.title, trackInfo.artist, canvasEnabled, canvasWifiOnly, customArtwork) {
+        if (customArtwork != null) return@LaunchedEffect
         val mediaId = trackInfo.mediaId
         val titleStr = trackInfo.title
         val artistStr = trackInfo.artist
@@ -2095,11 +2119,11 @@ private fun CoverCanvasLayer(
     }
 
     val mountedHolder = remember { booleanArrayOf(false) }
-    val mounted by remember(canvasArtwork, canvasEnabled, isDiscStyle) {
+    val mounted by remember(activeUrl, canvasEnabled, isDiscStyle) {
         derivedStateOf {
             val p = progressProvider()
             val next = when {
-                isDiscStyle || !canvasEnabled || canvasArtwork?.preferredAnimationUrl == null -> false
+                isDiscStyle || !canvasEnabled || activeUrl == null -> false
                 p >= CanvasMountAt -> true
                 p <= 0f -> false
                 else -> mountedHolder[0]
@@ -2117,24 +2141,44 @@ private fun CoverCanvasLayer(
         exit = fadeOut(tween(300)),
         modifier = Modifier.fillMaxSize()
     ) {
-        CanvasArtworkPlayer(
-            primaryUrl = canvasArtwork?.preferredAnimationUrl,
-            fallbackUrl = null,
-
-            isPlaying = playing,
-            onReadyChange = if (mirror == null && onLiveEnd == null && onShowingChange == null) null else { ready ->
-                mirror?.ready = ready
-                onShowingChange?.invoke(ready)
-                if (!ready) onLiveEnd?.invoke()
-            },
-            onFrameColors = onFrameColors,
-            onPlayingSize = { playingSide = it },
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = sheetFade(progressProvider()) }
-                // recorded only once it has a frame, until then the mirror keeps the last song's
-                .then(if (mirror != null) Modifier.glassRoot(mirror.glass, isActive = { playing && mirror.ready }) else Modifier)
-        )
+        val coverMod = Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = sheetFade(progressProvider()) }
+            // recorded only once it has a frame, until then the mirror keeps the last song's
+            .then(if (mirror != null) Modifier.glassRoot(mirror.glass, isActive = { playing && mirror.ready }) else Modifier)
+        if (isAnimatedImage) {
+            DisposableEffect(activeUrl) {
+                onDispose {
+                    mirror?.ready = false
+                    onShowingChange?.invoke(false)
+                    onLiveEnd?.invoke()
+                }
+            }
+            coil3.compose.AsyncImage(
+                model = activeUrl,
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                onSuccess = {
+                    mirror?.ready = true
+                    onShowingChange?.invoke(true)
+                },
+                modifier = coverMod,
+            )
+        } else {
+            CanvasArtworkPlayer(
+                primaryUrl = activeUrl,
+                fallbackUrl = fallbackUrl,
+                isPlaying = playing,
+                onReadyChange = if (mirror == null && onLiveEnd == null && onShowingChange == null) null else { ready ->
+                    mirror?.ready = ready
+                    onShowingChange?.invoke(ready)
+                    if (!ready) onLiveEnd?.invoke()
+                },
+                onFrameColors = onFrameColors,
+                onPlayingSize = { playingSide = it },
+                modifier = coverMod,
+            )
+        }
     }
 }
 

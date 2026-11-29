@@ -1461,6 +1461,7 @@ val CustomFontPathKey = stringPreferencesKey("customFontPath")
 val ListenBrainzUrlKey = stringPreferencesKey("listenBrainzUrl")
 val LastFmCustomApiKeyKey = stringPreferencesKey("lastFmCustomApiKey")
 val LastFmCustomSecretKey = stringPreferencesKey("lastFmCustomSecret")
+val PreferTallCanvasKey = booleanPreferencesKey("preferTallCanvas")
 
 // Upstream 8.5.0.0 custom fonts
 val AppFontModeKey = stringPreferencesKey("appFontMode")

@@ -186,14 +186,15 @@ fun CanvasArtworkPlayer(
     }
 
     val okHttpClient = CanvasHttpClient
+    val isLocalFile = initial.startsWith("file://", ignoreCase = true) || initial.startsWith("content://", ignoreCase = true)
     val mediaSourceFactory =
-        remember(okHttpClient, keepCanvases) {
+        remember(okHttpClient, keepCanvases, isLocalFile) {
             val upstreamFactory = DefaultDataSource.Factory(
                 context,
                 OkHttpDataSource.Factory(okHttpClient),
             )
-            // with keep animated covers off the video streams and nothing is written to the phone
-            if (!keepCanvases) return@remember DefaultMediaSourceFactory(upstreamFactory)
+            // with keep animated covers off or a local custom cover, read directly without duplicating into the cache
+            if (!keepCanvases || isLocalFile) return@remember DefaultMediaSourceFactory(upstreamFactory)
             val cacheDataSourceFactory = CacheDataSource.Factory()
                 .setCache(CanvasVideoCache.get(context.applicationContext))
                 .setUpstreamDataSourceFactory(upstreamFactory)
@@ -337,11 +338,13 @@ fun CanvasArtworkPlayer(
 // whether a canvas link is an hls playlist or a plain mp4, so the song share's export reads it the same way the player does
 internal fun canvasMimeType(url: String, isFallback: Boolean = false): String {
     val lower = url.lowercase(Locale.ROOT)
+    val pathOnly = lower.substringBefore('?')
     return when {
-        lower.contains(".m3u8") || lower.split('?').first().endsWith(".m3u8") -> MimeTypes.APPLICATION_M3U8
-        lower.contains(".mp4") -> MimeTypes.VIDEO_MP4
+        pathOnly.endsWith(".m3u8") || lower.contains(".m3u8") -> MimeTypes.APPLICATION_M3U8
+        pathOnly.endsWith(".mp4") || pathOnly.endsWith(".m4v") || pathOnly.endsWith(".mov") || lower.contains(".mp4") -> MimeTypes.VIDEO_MP4
         // a module's own loop can be webm, which isn't a playlist either
-        lower.contains(".webm") -> MimeTypes.VIDEO_WEBM
+        pathOnly.endsWith(".webm") || lower.contains(".webm") -> MimeTypes.VIDEO_WEBM
+        pathOnly.endsWith(".mkv") -> "video/x-matroska"
         isFallback -> MimeTypes.VIDEO_MP4
         else -> MimeTypes.APPLICATION_M3U8
     }
