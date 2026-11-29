@@ -5,6 +5,9 @@
 
 package com.mochyy.mochymusic.ui.screens.library
 
+import androidx.compose.foundation.border
+import com.mochyy.mochymusic.ui.component.LocalWallpaperPalette
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -102,12 +105,17 @@ fun LibraryProgressCard(
             animationSpec = tween(350),
             label = "libraryProgressFraction",
         )
+        val cardShape = RoundedCornerShape(20.dp)
+        val wp = LocalWallpaperPalette.current
         Column(
             modifier = Modifier
                 .padding(bottom = 12.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(SearchColors.Tile)
+                .clip(cardShape)
+                .background(wp?.surfaceContainer?.copy(alpha = 0.68f) ?: SearchColors.Tile)
+                .then(
+                    wp?.let { Modifier.border(1.dp, it.primary.copy(alpha = 0.16f), cardShape) } ?: Modifier
+                )
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 18.dp, vertical = 16.dp),
         ) {
