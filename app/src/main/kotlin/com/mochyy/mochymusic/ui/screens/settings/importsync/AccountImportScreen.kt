@@ -270,7 +270,11 @@ internal fun AccountService.onSignInTick(
             onCookies(CookieManager.getInstance().getCookie("https://soundcloud.com"))
         }
 
-        AccountService.TIDAL, AccountService.YOUTUBE_MUSIC -> {
+        AccountService.TIDAL -> {
+            view.evaluateJavascript(TidalStorageProbeJs, null)
+        }
+
+        AccountService.YOUTUBE_MUSIC -> {
             Unit
         }
     }

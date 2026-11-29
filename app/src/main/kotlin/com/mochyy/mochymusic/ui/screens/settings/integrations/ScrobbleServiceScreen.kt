@@ -73,6 +73,20 @@ fun ScrobbleServiceScreen(
         }
     }
 
+    fun configureLastFmKey() {
+        var sheet: PopupSheetHandle? = null
+        sheet = overlay.showWithHandle {
+            LastFmApiKeyContent(
+                viewModel = viewModel,
+                onSaved = {
+                    sheet?.dismiss()
+                    val msg = if (ScrobbleSite.customLastFmKey.isNotBlank()) "Saved Last.fm API key" else "Cleared custom Last.fm API key"
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                },
+            )
+        }
+    }
+
     SubSettingsScaffold(
         title = site.label,
         onBack = { navController.navigateUp() },
@@ -84,6 +98,7 @@ fun ScrobbleServiceScreen(
             username = accounts[site],
             onSignIn = ::signIn,
             onSignOut = { viewModel.signOut(site) },
+            onConfigureLastFmKey = if (site == ScrobbleSite.LASTFM) ::configureLastFmKey else null,
         )
         Spacer(Modifier.height(16.dp))
 
@@ -138,6 +153,7 @@ private fun ScrobbleAccountGroup(
     username: String?,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
+    onConfigureLastFmKey: (() -> Unit)? = null,
 ) {
     val (enabled, onEnabledChange) = rememberPreference(site.enabledKey, defaultValue = true)
     val uriHandler = LocalUriHandler.current
@@ -185,5 +201,20 @@ private fun ScrobbleAccountGroup(
             ),
         )
     }
-    SettingsGroup(title = stringResource(R.string.scrobble_account), style = SettingsGroupStyle.Grouped, items = items)
+    val allItems = if (site == ScrobbleSite.LASTFM && onConfigureLastFmKey != null) {
+        val hasCustom = ScrobbleSite.customLastFmKey.isNotBlank() && ScrobbleSite.customLastFmSecret.isNotBlank()
+        items + SettingsItem(
+            title = { Text("Custom Last.fm API Key") },
+            highlightKey = "Custom Last.fm API Key",
+            descriptionText = when {
+                hasCustom -> "Using your custom Last.fm API key and secret"
+                ScrobbleSite.hasBuiltInLastFmKey -> "Optional: override the built-in Last.fm API key"
+                else -> "Required in fork builds: add your own Last.fm API key & secret to sign in"
+            },
+            icon = painterResource(R.drawable.tune),
+            iconShape = CircleShape,
+            onClick = onConfigureLastFmKey,
+        )
+    } else items
+    SettingsGroup(title = stringResource(R.string.scrobble_account), style = SettingsGroupStyle.Grouped, items = allItems)
 }

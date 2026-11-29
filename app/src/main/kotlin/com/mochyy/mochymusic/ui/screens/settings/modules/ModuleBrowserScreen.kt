@@ -145,7 +145,7 @@ fun ModuleBrowserScreen(
         else -> 1
     }
     val store = page as? FeedResult.Modules
-    val rows = remember(store, query, category, columns) { store?.modules?.matching(query, category).orEmpty().chunked(columns) }
+    val rows = remember(store, query, category, sort, columns) { store?.modules?.matching(query, category, sort).orEmpty().chunked(columns) }
     val pending = remember(store, entries, added) { pendingUpdates(store?.modules.orEmpty(), entries, added) }
     val featuredWidth = min(pageWidth - StorePadding - FeaturedPeek, FeaturedMaxWidth)
     val halfPick = with(LocalDensity.current) { ((featuredWidth + FeaturedGap) / 2).toPx() }

@@ -216,3 +216,87 @@ fun ScrobbleSignInContent(
         )
     }
 }
+
+
+@Composable
+fun LastFmApiKeyContent(
+    viewModel: IntegrationsViewModel,
+    onSaved: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val uriHandler = LocalUriHandler.current
+    var apiKey by rememberSaveable { mutableStateOf(ScrobbleSite.customLastFmKey) }
+    var secret by remember { mutableStateOf(ScrobbleSite.customLastFmSecret) }
+    var busy by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        Text(
+            "Custom Last.fm API Key",
+            color = SearchColors.Primary,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Enter your own Last.fm API key and shared secret to enable direct Last.fm sign-in. Leave both empty and save to clear.",
+            color = SearchColors.Secondary,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+        )
+        Spacer(Modifier.height(18.dp))
+
+        SheetLabel("API Key")
+        Spacer(Modifier.height(8.dp))
+        SheetTextField(
+            value = apiKey,
+            onValueChange = { apiKey = it },
+            placeholder = "32-character Last.fm API key",
+            keyboardOptions = KeyboardOptions(
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Next,
+            ),
+        )
+        Spacer(Modifier.height(14.dp))
+
+        SheetLabel("Shared Secret")
+        Spacer(Modifier.height(8.dp))
+        SheetTextField(
+            value = secret,
+            onValueChange = { secret = it },
+            placeholder = "32-character Last.fm shared secret",
+            keyboardOptions = KeyboardOptions(
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done,
+            ),
+            visualTransformation = PasswordVisualTransformation(),
+        )
+        Spacer(Modifier.height(20.dp))
+
+        SheetPillButton(
+            text = if (busy) "Saving…" else if (apiKey.isBlank() && secret.isBlank()) "Clear Custom Key" else "Save API Key",
+            enabled = !busy && ((apiKey.isNotBlank() && secret.isNotBlank()) || (apiKey.isBlank() && secret.isBlank())),
+            onClick = {
+                keyboard?.hide()
+                busy = true
+                scope.launch {
+                    viewModel.saveLastFmCustomCredentials(apiKey, secret)
+                    busy = false
+                    onSaved()
+                }
+            },
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "Manage keys at last.fm/api/account/create",
+            color = SearchColors.Secondary,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { uriHandler.openUri("https://www.last.fm/api/account/create") }
+                .padding(vertical = 8.dp),
+        )
+    }
+}

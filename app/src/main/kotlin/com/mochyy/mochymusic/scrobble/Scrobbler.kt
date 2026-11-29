@@ -48,6 +48,11 @@ class Scrobbler @Inject constructor(
     init {
         // plays left from last time go out as soon as the app is back
         scope.launch {
+            val prefs = context.dataStore.data.first()
+            ScrobbleSite.updateLastFmCustomCredentials(
+                prefs[com.mochyy.mochymusic.constants.LastFmCustomApiKeyKey].orEmpty(),
+                prefs[com.mochyy.mochymusic.constants.LastFmCustomSecretKey].orEmpty(),
+            )
             queue.load()
             if (queue.size.value > 0) send()
         }
@@ -162,6 +167,21 @@ class Scrobbler @Inject constructor(
             it[site.usernameKey] = name
             it[site.enabledKey] = true
         }
+    }
+
+    suspend fun saveLastFmCustomCredentials(apiKey: String, secret: String) {
+        val k = apiKey.trim()
+        val s = secret.trim()
+        context.dataStore.edit {
+            if (k.isNotEmpty() && s.isNotEmpty()) {
+                it[com.mochyy.mochymusic.constants.LastFmCustomApiKeyKey] = k
+                it[com.mochyy.mochymusic.constants.LastFmCustomSecretKey] = s
+            } else {
+                it.remove(com.mochyy.mochymusic.constants.LastFmCustomApiKeyKey)
+                it.remove(com.mochyy.mochymusic.constants.LastFmCustomSecretKey)
+            }
+        }
+        ScrobbleSite.updateLastFmCustomCredentials(k, s)
     }
 
     suspend fun signOut(site: ScrobbleSite) {

@@ -59,14 +59,21 @@ class IslandLyrics(
     fun start() {
         if (job != null) return
         job = scope.launch {
-            val wanted = context.dataStore.data.map { it[IslandLyricsKey] ?: false }.distinctUntilChanged()
-            // nobody sees the island with the screen off, so the lines rest until it's on again
-            combine(wanted, screenOn) { on, screen -> on && screen }
-                .distinctUntilChanged()
-                .collectLatest { on ->
-                    isActive = on
-                    if (on) follow() else hide()
-                }
+            try {
+                val wanted = context.dataStore.data.map { it[IslandLyricsKey] ?: false }.distinctUntilChanged()
+                // nobody sees the island with the screen off, so the lines rest until it's on again
+                combine(wanted, screenOn) { on, screen -> on && screen }
+                    .distinctUntilChanged()
+                    .collectLatest { on ->
+                        isActive = on
+                        if (on) follow() else hide()
+                    }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                isActive = false
+                hide()
+            }
         }
     }
 

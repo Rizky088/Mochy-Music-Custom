@@ -1,5 +1,8 @@
 package com.mochyy.mochymusic.scrobble
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.datastore.preferences.core.Preferences
 import com.mochyy.mochymusic.BuildConfig
 import com.mochyy.mochymusic.constants.EnableLastFMScrobblingKey
@@ -34,13 +37,17 @@ enum class ScrobbleSite(
         profilePage = "https://www.last.fm/user/",
         signUpUrl = "https://www.last.fm/join",
         tokenUrl = null,
-        backend = AudioscrobblerBackend(
-            Audioscrobbler(
-                apiRoot = "https://ws.audioscrobbler.com/2.0/",
-                apiKey = BuildConfig.LASTFM_API_KEY,
-                secret = BuildConfig.LASTFM_SECRET,
-            ),
-        ),
+        backend = AudioscrobblerBackend {
+            if (customLastFmKey.isNotBlank() && customLastFmSecret.isNotBlank()) {
+                Audioscrobbler(
+                    apiRoot = "https://ws.audioscrobbler.com/2.0/",
+                    apiKey = customLastFmKey,
+                    secret = customLastFmSecret,
+                )
+            } else {
+                defaultLastFmApi
+            }
+        },
     ),
     LIBREFM(
         label = "Libre.fm",
@@ -73,4 +80,25 @@ enum class ScrobbleSite(
     );
 
     fun profileUrl(username: String) = profilePage + username
+
+    companion object {
+        private val defaultLastFmApi = Audioscrobbler(
+            apiRoot = "https://ws.audioscrobbler.com/2.0/",
+            apiKey = BuildConfig.LASTFM_API_KEY,
+            secret = BuildConfig.LASTFM_SECRET,
+        )
+
+        var customLastFmKey by mutableStateOf("")
+            private set
+        var customLastFmSecret by mutableStateOf("")
+            private set
+
+        val hasBuiltInLastFmKey: Boolean
+            get() = BuildConfig.LASTFM_API_KEY.isNotBlank() && BuildConfig.LASTFM_SECRET.isNotBlank()
+
+        fun updateLastFmCustomCredentials(apiKey: String, secret: String) {
+            customLastFmKey = apiKey.trim()
+            customLastFmSecret = secret.trim()
+        }
+    }
 }

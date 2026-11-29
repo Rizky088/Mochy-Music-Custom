@@ -350,11 +350,23 @@ fun CaptureWebContent(
                 if (request.isForMainFrame) Timber.tag(LOG_TAG).w("page answered HTTP %s: %s", response.statusCode, request.url?.host)
             }
 
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                if (!url.isNullOrBlank()) {
+                    currentMainUrl.set(url)
+                    currentOnUrlChange(url)
+                }
+            }
+
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val url = request.url?.toString().orEmpty()
+                if (request.isForMainFrame && url.startsWith("http")) {
+                    currentMainUrl.set(url)
+                }
                 if (playerOrigins.isNotEmpty()) {
                     val activeUrl = currentMainUrl.get()
-                    if (!isPlayerPage(activeUrl, playerOrigins) || !isAllowedRequestUrl(url, playerOrigins, apiHosts)) return null
+                    val onPlayer = isPlayerPage(activeUrl, playerOrigins) || isPlayerPage(url, playerOrigins)
+                    if (!onPlayer || !isAllowedRequestUrl(url, playerOrigins, apiHosts)) return null
                 }
                 request.requestHeaders?.forEach { (name, value) ->
                     if (name.lowercase() in SESSION_HEADERS) currentOnHeader(name, value, url)

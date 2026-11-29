@@ -49,6 +49,9 @@ class IntegrationsViewModel @Inject constructor(
     suspend fun signInWithToken(site: ScrobbleSite, token: String): String =
         scrobbler.signInWithToken(site, token)
 
+    suspend fun saveLastFmCustomCredentials(apiKey: String, secret: String) =
+        scrobbler.saveLastFmCustomCredentials(apiKey, secret)
+
     fun signOut(site: ScrobbleSite) {
         viewModelScope.launch { scrobbler.signOut(site) }
     }

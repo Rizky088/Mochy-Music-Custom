@@ -49,8 +49,8 @@ enum class AccountService(
         route = "tidal",
         label = "Tidal",
         loginUrl = "https://listen.tidal.com/login",
-        webOrigins = listOf("https://listen.tidal.com", "https://login.tidal.com", "https://tidal.com"),
-        playerOrigins = setOf("https://listen.tidal.com"),
+        webOrigins = listOf("https://listen.tidal.com", "https://login.tidal.com", "https://tidal.com", "https://www.tidal.com", "https://api.tidal.com"),
+        playerOrigins = setOf("https://listen.tidal.com", "https://tidal.com", "https://www.tidal.com"),
         apiHosts = setOf("tidal.com"),
         desktopSite = true,
     ),
@@ -64,8 +64,9 @@ enum class AccountService(
         route = "soundcloud",
         label = "SoundCloud",
         loginUrl = "https://soundcloud.com/signin",
-        webOrigins = listOf("https://soundcloud.com", "https://m.soundcloud.com", "https://secure.soundcloud.com"),
-        playerOrigins = setOf("https://soundcloud.com", "https://m.soundcloud.com", "https://api-v2.soundcloud.com"),
+        webOrigins = listOf("https://soundcloud.com", "https://www.soundcloud.com", "https://m.soundcloud.com", "https://secure.soundcloud.com"),
+        playerOrigins = setOf("https://soundcloud.com", "https://www.soundcloud.com", "https://m.soundcloud.com", "https://api-v2.soundcloud.com"),
+        apiHosts = setOf("soundcloud.com"),
     );
 
     companion object {

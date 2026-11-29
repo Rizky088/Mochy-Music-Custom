@@ -70,6 +70,7 @@ private val BannerServices = listOf(
     AccountService.APPLE_MUSIC,
     AccountService.TIDAL,
     AccountService.YOUTUBE_MUSIC,
+    AccountService.SOUNDCLOUD,
 )
 
 private val BannerShape = RoundedCornerShape(24.dp)

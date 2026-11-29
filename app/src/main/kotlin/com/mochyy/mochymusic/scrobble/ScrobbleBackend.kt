@@ -40,7 +40,9 @@ interface ScrobbleBackend {
 }
 
 // wraps the audioscrobbler 2.0 client so last.fm and libre.fm share the scrobbler with listenbrainz
-internal class AudioscrobblerBackend(private val api: Audioscrobbler) : ScrobbleBackend {
+internal class AudioscrobblerBackend(private val apiProvider: () -> Audioscrobbler) : ScrobbleBackend {
+    constructor(api: Audioscrobbler) : this({ api })
+    private val api: Audioscrobbler get() = apiProvider()
     override val isConfigured: Boolean get() = api.isConfigured
     override val maxBatch: Int = Audioscrobbler.MAX_BATCH
     override val maxAgeSeconds: Long = 14L * 24 * 60 * 60
