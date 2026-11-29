@@ -32,9 +32,11 @@ class ExoDownloadService : DownloadService(
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == REMOVE_ALL_PENDING_DOWNLOADS) {
-            downloadManager.currentDownloads.forEach { download ->
-                downloadManager.removeDownload(download.request.id)
-            }
+            downloadManager.currentDownloads
+                .filter { it.state != Download.STATE_COMPLETED }
+                .forEach { download ->
+                    downloadManager.removeDownload(download.request.id)
+                }
         }
         return super.onStartCommand(intent, flags, startId)
     }

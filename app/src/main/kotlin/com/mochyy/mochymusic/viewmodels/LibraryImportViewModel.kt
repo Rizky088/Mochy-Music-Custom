@@ -20,6 +20,7 @@ import com.mochyy.mochymusic.importer.LocalFolders
 import com.mochyy.mochymusic.importer.LocalImportService
 import com.mochyy.mochymusic.importer.LocalMissingFiles
 import com.mochyy.mochymusic.importer.LocalSongRepair
+import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadService
 import com.mochyy.mochymusic.models.TransferBatch
 import com.mochyy.mochymusic.models.TransferState
@@ -63,7 +64,7 @@ class LibraryImportViewModel @Inject constructor(
     private val database: MusicDatabase,
     private val localImport: LocalImportService,
     private val history: ImportHistory,
-    downloadUtil: DownloadUtil,
+    private val downloadUtil: DownloadUtil,
 ) : ViewModel() {
 
     val downloads: StateFlow<TransferBatch> = downloadUtil.batch
@@ -193,12 +194,18 @@ class LibraryImportViewModel @Inject constructor(
 
     /** Stops every download that hasn't finished. The ones already done stay in the library. */
     fun cancelAllDownloads() {
-        val running = downloads.value.items.filter { it.state == TransferState.Waiting || it.state == TransferState.Running }
-        running.forEach { item ->
-            DownloadService.sendRemoveDownload(context, ExoDownloadService::class.java, item.key, false)
+        val activeIds = downloadUtil.downloads.value.values
+            .filter {
+                it.state == Download.STATE_QUEUED ||
+                    it.state == Download.STATE_DOWNLOADING ||
+                    it.state == Download.STATE_RESTARTING
+            }
+            .map { it.request.id }
+        activeIds.forEach { id ->
+            DownloadService.sendRemoveDownload(context, ExoDownloadService::class.java, id, false)
         }
         TopToaster.show(
-            if (running.size == 1) "Cancelled 1 download" else "Cancelled ${running.size} downloads",
+            if (activeIds.size == 1) "Cancelled 1 download" else "Cancelled ${activeIds.size} downloads",
             iconRes = R.drawable.library_music,
         )
     }
