@@ -167,8 +167,7 @@ class ModuleFeed @Inject constructor(
         if (!isAllowed()) return@withContext FeedResult.Unofficial
 
         val primaryUrl = if (FeedUrl.endsWith(".json")) FeedUrl else "$FeedUrl/modules.json"
-        val fallbackUrl = "$FallbackFeedUrl/modules.json"
-        val urls = listOf(primaryUrl, fallbackUrl).distinct()
+        val urls = listOf(primaryUrl)
 
         var sawWarmingUp = false
         for (url in urls) {
@@ -256,10 +255,7 @@ class ModuleFeed @Inject constructor(
         val base = FeedUrl.removeSuffix("/modules.json").trimEnd('/')
         val url = zipUrls[key]
             ?: if (item != null) "$base/zips/$postId-$item.zip" else "$base/zips/$postId.zip"
-        val candidates = buildList {
-            add(url)
-            if (url.startsWith(FeedUrl)) add(url.replaceFirst(FeedUrl, FallbackFeedUrl))
-        }.distinct()
+        val candidates = listOf(url)
         for (candidate in candidates) {
             val saved = runCatching {
                 client.newCall(Request.Builder().url(candidate).build()).execute().use { res ->
@@ -369,8 +365,7 @@ class ModuleFeed @Inject constructor(
 
     companion object {
         // the worker's address (see the mochy-module-feed project); blank makes the browser say it isn't set up
-        const val FeedUrl = "https://raw.githubusercontent.com/Rizky088/Mochy-Music-Custom/main/store"
-        private const val FallbackFeedUrl = "https://cdn.jsdelivr.net/gh/Rizky088/Mochy-Music-Custom@main/store"
+        const val FeedUrl = "https://mochy-ext-store.prabandaririzky.workers.dev"
 
         private const val SessionKey = "session"
         private const val PrefsName = "module_browser"
@@ -379,7 +374,7 @@ class ModuleFeed @Inject constructor(
         private val PostIdPattern = Regex("^[A-Za-z0-9_-]{1,128}$")
         private val ItemIdPattern = Regex("^[A-Za-z0-9_-]{1,128}$")
         // only the feed's own icon and picture addresses, never anything else on its host
-        private val OwnPicturePattern = Regex("^" + Regex.escape(FeedUrl) + "/(icons/\\d+|pictures/\\d+/\\w+)$")
+        private val OwnPicturePattern = Regex("^" + Regex.escape(FeedUrl) + "/(icons|banners|previews|pictures)/.+$")
 
         /** true for a store icon, banner or preview the feed serves itself; modules stay locked out of the feed, but the store still shows these */
         fun isOwnPicture(url: String?): Boolean = url != null && FeedUrl.isNotBlank() && OwnPicturePattern.matches(url)

@@ -143,7 +143,7 @@ extensions.configure<ApplicationExtension> {
         manifestPlaceholders["discordRedirectScheme"] =
             if (discordClientId.isNotBlank()) "discord-$discordClientId" else "mochy-discord-unset"
 
-        val storeCountsUrl = (localProperties.getProperty("STORE_COUNTS_URL") ?: System.getenv("STORE_COUNTS_URL") ?: "").trim().trimEnd('/')
+        val storeCountsUrl = (localProperties.getProperty("STORE_COUNTS_URL") ?: System.getenv("STORE_COUNTS_URL") ?: "https://mochy-ext-store.prabandaririzky.workers.dev").trim().trimEnd('/')
         buildConfigField("String", "STORE_COUNTS_URL", "\"$storeCountsUrl\"")
 
         // the dropbox and microsoft apps cloud backups sign in through (setup in docs/notes/backup.md), a blank one shows "not set up"

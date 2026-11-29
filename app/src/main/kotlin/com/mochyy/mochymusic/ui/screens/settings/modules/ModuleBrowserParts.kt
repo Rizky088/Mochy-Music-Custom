@@ -167,14 +167,15 @@ internal fun FeaturedCard(
     onAction: (FeedModule) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val bannerArt = module.banner ?: module.icon
     Column(
         modifier
-            .containerTransformSource(moduleTransitionKey(module.id), cornerRadius = CardRadius, coverUrl = module.banner)
+            .containerTransformSource(moduleTransitionKey(module.id), cornerRadius = CardRadius, coverUrl = bannerArt)
             .clip(CardShape)
             .background(browserCardColor())
             .clickable { onOpen(module) },
     ) {
-        BannerArt(module.banner ?: module.icon, FeaturedBannerRatio)
+        BannerArt(bannerArt, FeaturedBannerRatio)
         ModuleRow(
             module, action, fetching, onAction, getLabel = true, detail = false,
             modifier = Modifier.padding(start = 13.dp, end = 19.dp, top = 12.dp, bottom = 26.dp),
@@ -192,18 +193,19 @@ internal fun BrowserModuleCard(
     onAction: (FeedModule) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val bannerArt = module.banner ?: module.icon
     Column(
         modifier
             .fillMaxWidth()
-            .containerTransformSource(moduleTransitionKey(module.id), cornerRadius = CardRadius, coverUrl = module.banner)
+            .containerTransformSource(moduleTransitionKey(module.id), cornerRadius = CardRadius, coverUrl = bannerArt)
             .clip(CardShape)
             .background(browserCardColor())
             .clickable { onOpen(module) },
     ) {
-        module.banner?.let { BannerArt(it, ListBannerRatio) }
+        bannerArt?.let { BannerArt(it, ListBannerRatio) }
         ModuleRow(
             module, action, fetching, onAction, getLabel = false, detail = true,
-            modifier = Modifier.padding(start = 13.dp, end = 18.dp, top = if (module.banner != null) 4.dp else 10.dp, bottom = 10.dp),
+            modifier = Modifier.padding(start = 13.dp, end = 18.dp, top = if (bannerArt != null) 4.dp else 10.dp, bottom = 10.dp),
         )
     }
 }
@@ -211,9 +213,13 @@ internal fun BrowserModuleCard(
 // the banner, its foot turned to the card's grey by one gradient drawn over it, no extra layer
 @Composable
 private fun BannerArt(picture: String?, ratio: Float) {
+    val cardBg = browserCardColor()
+    val cutBrush = remember(cardBg) {
+        Brush.verticalGradient(0f to Color.Transparent, 0.4f to cardBg.copy(alpha = 0.55f), 1f to cardBg)
+    }
     Box(Modifier.fillMaxWidth().aspectRatio(ratio)) {
         AsyncImage(model = storeArtModel(picture), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(BannerCut).background(BannerCutBrush))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(BannerCut).background(cutBrush))
     }
 }
 
