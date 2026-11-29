@@ -279,27 +279,34 @@ private fun CardPill(action: BrowserAction, fetching: Boolean, getLabel: Boolean
         BrowserAction.Open -> R.string.module_browser_open
         BrowserAction.View -> R.string.module_browser_view
     }
-    // an update stands out in white; added and locked step back
     val (fill, ink) = when (action) {
         BrowserAction.Update -> Color.White to Color.Black
-        BrowserAction.Added, BrowserAction.Locked -> BrowserPillQuiet to BrowserSoft
-        else -> BrowserPill to Color.White.copy(alpha = 0.85f)
+        BrowserAction.Added, BrowserAction.Locked -> browserPillColor().copy(alpha = 0.55f) to BrowserSoft
+        else -> browserChipOnColor() to Color.White
     }
+    val shape = RoundedCornerShape(50)
     Box(
-        Modifier
-            .clip(RoundedCornerShape(14.dp))
+        modifier = Modifier
+            .height(32.dp)
+            .widthIn(min = 62.dp)
+            .clip(shape)
+            .background(fill)
             .clickable(enabled = !fetching && action != BrowserAction.Added, onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier.height(PillHeight).widthIn(min = 49.dp).clip(RoundedCornerShape(PillHeight / 2)).background(fill).padding(horizontal = 12.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (fetching) {
-                CircularProgressIndicator(color = ink, strokeWidth = 1.5.dp, modifier = Modifier.size(11.dp))
-            } else {
-                Text(stringResource(label), color = ink, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1)
-            }
+        if (fetching) {
+            CircularProgressIndicator(color = ink, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+        } else {
+            Text(
+                stringResource(label),
+                color = ink,
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                letterSpacing = 0.2.sp,
+                maxLines = 1,
+            )
         }
     }
 }

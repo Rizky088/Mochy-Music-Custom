@@ -153,7 +153,8 @@ fun List<FeedModule>.matching(query: String, category: String?, sort: StoreSort 
     // a paid forum's modules carry no paid tag of their own, so the paid chip goes by the module instead
     val paidChip = category != null && PaidWords.containsMatchIn(category)
     val filtered = filter { module ->
-        val fits = category == null || category in module.tags || (paidChip && module.paid)
+        val packChip = category != null && category.equals("Module Pack", ignoreCase = true)
+        val fits = category == null || category in module.tags || (paidChip && module.paid) || (packChip && module.install == com.mochyy.mochymusic.modules.browser.FeedInstall.Pack)
         val text = "${module.name} ${module.author.orEmpty()} ${module.blurb} ${module.tags.joinToString(" ")}".lowercase()
         fits && words.all { it in text }
     }
