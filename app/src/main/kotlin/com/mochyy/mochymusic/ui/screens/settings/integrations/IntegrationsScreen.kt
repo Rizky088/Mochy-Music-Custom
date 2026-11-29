@@ -54,7 +54,7 @@ fun IntegrationsScreen(navController: NavController) {
             )
             IntegrationRow(
                 name = ScrobbleSite.LISTENBRAINZ.label,
-                description = "Free open-source scrobbling with your ListenBrainz user token",
+                description = stringResource(R.string.integration_scrobbling_desc, ScrobbleSite.LISTENBRAINZ.label),
                 icon = R.drawable.integration_listenbrainz,
                 onClick = { navController.navigate(scrobbleServiceRoute(ScrobbleSite.LISTENBRAINZ)) },
             )

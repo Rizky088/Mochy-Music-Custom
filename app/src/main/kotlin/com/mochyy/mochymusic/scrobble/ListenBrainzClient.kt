@@ -1,215 +1,182 @@
 package com.mochyy.mochymusic.scrobble
 
-import com.music.lastfm.AudioscrobblerException
 import com.music.lastfm.ScrobbleTrack
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.content.TextContent
+import io.ktor.http.userAgent
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
-object ListenBrainzClient {
-    const val DefaultServerUrl = "https://api.listenbrainz.org"
-    const val SettingsUrl = "https://listenbrainz.org/settings/"
-    private const val UserAgent = "MochyExt/8.4.6.2 (https://github.com/Rizky088/Mochy-Music-Custom)"
+// listenbrainz api v1 client: authenticates with the user's token and posts json listens and recording feedback
+internal class ListenBrainzClient(
+    private val apiRoot: String = DEFAULT_API_ROOT,
+    private val http: HttpClient = sharedClient,
+) : ScrobbleBackend {
+    override val isConfigured: Boolean = true
+    override val maxBatch: Int = MAX_BATCH
+    override val maxAgeSeconds: Long? = null
 
-    fun normalizeServer(raw: String?): String =
-        raw?.trim()?.trimEnd('/')?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: DefaultServerUrl
-
-    suspend fun validateToken(serverUrl: String, token: String): String = withContext(Dispatchers.IO) {
-        val base = normalizeServer(serverUrl)
-        val conn = (URL("$base/1/validate-token").openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 12_000
-            readTimeout = 12_000
-            setRequestProperty("Authorization", "Token ${token.trim()}")
-            setRequestProperty("User-Agent", UserAgent)
-            setRequestProperty("Accept", "application/json")
+    override suspend fun signInWithToken(token: String): Pair<String, String> {
+        val cleaned = token.trim()
+        val response = http.get("$apiRoot/1/validate-token") {
+            userAgent(USER_AGENT)
+            header("Authorization", "Token $cleaned")
+            header("Accept", "application/json")
         }
-        val code = conn.responseCode
-        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-        conn.disconnect()
-        if (code == 401 || code == 403) {
-            throw AudioscrobblerException(4, "Invalid ListenBrainz token")
+        val body = response.bodyAsText()
+        val parsed = parseJson(body)
+        if (response.status.value == 401 || response.status.value == 403) {
+            throw ScrobbleBackendException(parsed.errorMessage("Invalid ListenBrainz user token"), isWrongLogin = true)
         }
-        if (code !in 200..299) {
-            throw AudioscrobblerException(AudioscrobblerException.SERVER_ERROR, "ListenBrainz answered HTTP $code")
-        }
-        val json = runCatching { JSONObject(body) }.getOrNull()
-            ?: throw AudioscrobblerException(AudioscrobblerException.SERVER_ERROR, "Invalid response from ListenBrainz")
-        if (!json.optBoolean("valid", false)) {
-            throw AudioscrobblerException(4, json.optString("message").ifBlank { "Invalid ListenBrainz token" })
-        }
-        json.optString("user_name").takeIf { it.isNotBlank() } ?: "ListenBrainz"
-    }
-
-    suspend fun submitNowPlaying(serverUrl: String, token: String, track: ScrobbleTrack) {
-        val payload = JSONArray().put(
-            JSONObject().put("track_metadata", trackMetadata(track)),
-        )
-        postListens(serverUrl, token, "playing_now", payload)
-    }
-
-    suspend fun submitListens(serverUrl: String, token: String, plays: List<Pair<ScrobbleTrack, Long>>) {
-        if (plays.isEmpty()) return
-        val payload = JSONArray()
-        plays.forEach { (track, startedAt) ->
-            payload.put(
-                JSONObject()
-                    .put("listened_at", startedAt)
-                    .put("track_metadata", trackMetadata(track)),
+        if (response.status.value !in 200..299 || parsed == null) {
+            throw ScrobbleBackendException(
+                parsed.errorMessage("ListenBrainz answered ${response.status.value}"),
+                isTemporary = isTemporaryStatus(response.status.value),
             )
         }
-        val type = if (plays.size == 1) "single" else "import"
-        postListens(serverUrl, token, type, payload)
+        val username = parseValidatedUsername(parsed)
+            ?: throw ScrobbleBackendException(parsed.errorMessage("That ListenBrainz token isn't valid"), isWrongLogin = true)
+        return username to cleaned
     }
 
-    private fun trackMetadata(track: ScrobbleTrack): JSONObject = JSONObject().apply {
-        put("artist_name", track.artist)
-        put("track_name", track.track)
-        if (!track.album.isNullOrBlank()) put("release_name", track.album)
-        put(
-            "additional_info",
-            JSONObject().apply {
-                put("media_player", "Mochy Ext")
-                put("submission_client", "Mochy Ext")
-                track.durationSeconds?.takeIf { it > 0 }?.let { put("duration_ms", it * 1000L) }
-            },
-        )
+    override suspend fun updateNowPlaying(sessionKey: String, track: ScrobbleTrack) {
+        val payload = buildNowPlayingPayload(track)
+        submitJson("$apiRoot/1/submit-listens", sessionKey, payload)
     }
 
-    private suspend fun postListens(serverUrl: String, token: String, listenType: String, payload: JSONArray) =
-        withContext(Dispatchers.IO) {
-            val base = normalizeServer(serverUrl)
-            val bodyBytes = JSONObject()
-                .put("listen_type", listenType)
-                .put("payload", payload)
-                .toString()
-                .toByteArray(Charsets.UTF_8)
-            val conn = (URL("$base/1/submit-listens").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                doOutput = true
-                connectTimeout = 12_000
-                readTimeout = 12_000
-                setRequestProperty("Authorization", "Token ${token.trim()}")
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("User-Agent", UserAgent)
-            }
-            conn.outputStream.use { it.write(bodyBytes) }
-            val code = conn.responseCode
-            val errBody = if (code !in 200..299) {
-                conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            } else {
-                conn.inputStream?.close()
-                ""
-            }
-            conn.disconnect()
-            when (code) {
-                in 200..299 -> Unit
-                401, 403 -> throw AudioscrobblerException(9, "ListenBrainz token rejected")
-                400 -> throw AudioscrobblerException(6, errBody.ifBlank { "ListenBrainz rejected payload" })
-                else -> throw AudioscrobblerException(AudioscrobblerException.SERVER_ERROR, "HTTP $code")
-            }
-        }
+    override suspend fun scrobble(sessionKey: String, plays: List<Pair<ScrobbleTrack, Long>>) {
+        if (plays.isEmpty()) return
+        require(plays.size <= MAX_BATCH) { "At most $MAX_BATCH listens per request" }
+        val payload = buildScrobblePayload(plays)
+        submitJson("$apiRoot/1/submit-listens", sessionKey, payload)
+    }
 
-    suspend fun submitLove(
-        serverUrl: String,
-        token: String,
-        username: String?,
-        artist: String,
-        track: String,
-        love: Boolean,
-    ) = withContext(Dispatchers.IO) {
-        val base = normalizeServer(serverUrl)
-        val mbid = lookupRecordingMbid(base, artist, track)
-        val msid = if (mbid == null && !username.isNullOrBlank()) {
-            lookupRecentRecordingMsid(base, token, username, artist, track)
-        } else null
-        if (mbid == null && msid == null) return@withContext
-
-        val body = JSONObject().apply {
-            if (mbid != null) put("recording_mbid", mbid) else put("recording_msid", msid)
+    override suspend fun love(sessionKey: String, artist: String, track: String, love: Boolean) {
+        val mbid = lookupRecordingMbid(artist, track) ?: return
+        val payload = buildJsonObject {
+            put("recording_mbid", mbid)
             put("score", if (love) 1 else 0)
-        }.toString().toByteArray(Charsets.UTF_8)
-
-        val conn = (URL("$base/1/feedback/recording-feedback").openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            doOutput = true
-            connectTimeout = 12_000
-            readTimeout = 12_000
-            setRequestProperty("Authorization", "Token ${token.trim()}")
-            setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            setRequestProperty("User-Agent", UserAgent)
         }
-        conn.outputStream.use { it.write(body) }
-        val code = conn.responseCode
-        if (code in 200..299) conn.inputStream?.close() else conn.errorStream?.close()
-        conn.disconnect()
-        if (code == 401 || code == 403) {
-            throw AudioscrobblerException(9, "ListenBrainz token rejected")
-        }
+        submitJson("$apiRoot/1/feedback/recording-feedback", sessionKey, payload)
     }
 
-    private fun lookupRecordingMbid(base: String, artist: String, track: String): String? = runCatching {
-        val encArtist = java.net.URLEncoder.encode(artist, "UTF-8")
-        val encTrack = java.net.URLEncoder.encode(track, "UTF-8")
-        val conn = (URL("$base/1/metadata/lookup/?artist_name=$encArtist&recording_name=$encTrack").openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 8_000
-            readTimeout = 8_000
-            setRequestProperty("User-Agent", UserAgent)
-            setRequestProperty("Accept", "application/json")
+    // listenbrainz feedback needs a musicbrainz recording id, so resolve artist and title first and skip quietly if unmatched
+    private suspend fun lookupRecordingMbid(artist: String, track: String): String? {
+        val response = http.get("$apiRoot/1/metadata/lookup/") {
+            userAgent(USER_AGENT)
+            header("Accept", "application/json")
+            parameter("artist_name", artist)
+            parameter("recording_name", track)
         }
-        val code = conn.responseCode
-        val text = if (code in 200..299) conn.inputStream?.bufferedReader()?.use { it.readText() }.orEmpty() else ""
-        conn.disconnect()
-        if (text.isBlank()) return@runCatching null
-        JSONObject(text).optString("recording_mbid").takeIf { it.isNotBlank() }
-    }.getOrNull()
+        if (response.status.value !in 200..299) return null
+        val parsed = parseJson(response.bodyAsText()) ?: return null
+        return (parsed["recording_mbid"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    }
 
-    private fun lookupRecentRecordingMsid(
-        base: String,
-        token: String,
-        username: String,
-        artist: String,
-        track: String,
-    ): String? {
-        val encUser = java.net.URLEncoder.encode(username.trim(), "UTF-8")
-        val endpoints = listOf(
-            "$base/1/user/$encUser/playing-now",
-            "$base/1/user/$encUser/listens?count=5",
-        )
-        for (url in endpoints) {
-            val found = runCatching {
-                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 8_000
-                    readTimeout = 8_000
-                    setRequestProperty("Authorization", "Token ${token.trim()}")
-                    setRequestProperty("User-Agent", UserAgent)
-                    setRequestProperty("Accept", "application/json")
-                }
-                val code = conn.responseCode
-                val text = if (code in 200..299) conn.inputStream?.bufferedReader()?.use { it.readText() }.orEmpty() else ""
-                conn.disconnect()
-                if (text.isBlank()) return@runCatching null
-                val listens = JSONObject(text).optJSONObject("payload")?.optJSONArray("listens") ?: return@runCatching null
-                for (i in 0 until listens.length()) {
-                    val item = listens.optJSONObject(i) ?: continue
-                    val meta = item.optJSONObject("track_metadata") ?: continue
-                    val tName = meta.optString("track_name")
-                    val aName = meta.optString("artist_name")
-                    if (tName.equals(track, ignoreCase = true) && aName.equals(artist, ignoreCase = true)) {
-                        val msid = item.optString("recording_msid").takeIf { it.isNotBlank() }
-                            ?: meta.optJSONObject("mbid_mapping")?.optString("recording_mbid")?.takeIf { it.isNotBlank() }
-                        if (msid != null) return@runCatching msid
-                    }
-                }
-                null
-            }.getOrNull()
-            if (found != null) return found
+    private suspend fun submitJson(url: String, token: String, payload: JsonObject) {
+        val response = http.post(url) {
+            userAgent(USER_AGENT)
+            header("Authorization", "Token $token")
+            header("Accept", "application/json")
+            setBody(TextContent(payload.toString(), ContentType.Application.Json))
         }
-        return null
+        val status = response.status.value
+        if (status in 200..299) return
+        val parsed = parseJson(response.bodyAsText())
+        val message = parsed.errorMessage("ListenBrainz answered $status")
+        throw ScrobbleBackendException(
+            message = message,
+            isSignedOut = status == 401,
+            isRejected = status == 400 || status == 413,
+            isTemporary = isTemporaryStatus(status),
+        )
+    }
+
+    private fun parseJson(text: String): JsonObject? =
+        runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+
+    private fun JsonObject?.errorMessage(fallback: String): String {
+        val msg = (this?.get("error") as? JsonPrimitive)?.contentOrNull
+            ?: (this?.get("message") as? JsonPrimitive)?.contentOrNull
+        return msg?.takeIf { it.isNotBlank() } ?: fallback
+    }
+
+    private fun isTemporaryStatus(status: Int): Boolean =
+        status == 429 || status == 408 || status >= 500
+
+    companion object {
+        const val DEFAULT_API_ROOT = "https://api.listenbrainz.org"
+        const val MAX_BATCH = 100
+        private const val USER_AGENT = "Mochy"
+        private const val MAX_DURATION_MS = 2_073_600_000L
+
+        private val json = Json { ignoreUnknownKeys = true }
+
+        private val sharedClient by lazy {
+            HttpClient(OkHttp) {
+                install(HttpTimeout) {
+                    connectTimeoutMillis = 15_000
+                    requestTimeoutMillis = 30_000
+                    socketTimeoutMillis = 30_000
+                }
+                expectSuccess = false
+            }
+        }
+
+        internal fun parseValidatedUsername(obj: JsonObject): String? {
+            val valid = (obj["valid"] as? JsonPrimitive)?.booleanOrNull ?: false
+            if (!valid) return null
+            return (obj["user_name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        }
+
+        internal fun buildNowPlayingPayload(track: ScrobbleTrack): JsonObject = buildJsonObject {
+            put("listen_type", "playing_now")
+            put("payload", buildJsonArray {
+                add(buildJsonObject {
+                    put("track_metadata", trackMetadata(track))
+                })
+            })
+        }
+
+        internal fun buildScrobblePayload(plays: List<Pair<ScrobbleTrack, Long>>): JsonObject = buildJsonObject {
+            put("listen_type", if (plays.size == 1) "single" else "import")
+            put("payload", JsonArray(plays.map { (track, startedAt) ->
+                buildJsonObject {
+                    put("listened_at", startedAt)
+                    put("track_metadata", trackMetadata(track))
+                }
+            }))
+        }
+
+        private fun trackMetadata(track: ScrobbleTrack): JsonObject = buildJsonObject {
+            put("artist_name", track.artist)
+            put("track_name", track.track)
+            track.album?.takeIf { it.isNotBlank() }?.let { put("release_name", it) }
+            putJsonObject("additional_info") {
+                put("media_player", "Mochy")
+                put("submission_client", "Mochy")
+                val durationMs = track.durationSeconds?.takeIf { it > 0 }?.toLong()?.times(1000L)
+                if (durationMs != null && durationMs <= MAX_DURATION_MS) {
+                    put("duration_ms", durationMs)
+                }
+            }
+        }
     }
 }

@@ -2,10 +2,6 @@
 
 package com.mochyy.mochymusic.ui.screens.setup.onboarding
 
-import androidx.compose.ui.text.style.TextAlign
-
-import com.mochyy.mochymusic.ui.component.LocalWallpaperPalette
-
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.mochyy.mochymusic.ui.component.rememberDeviceTilt
@@ -84,48 +80,6 @@ internal fun ImportAskPage(onYes: () -> Unit, onSkip: () -> Unit) {
     )
 }
 
-// ---- 2. which kind ----
-
-@Composable
-internal fun ImportModePage(
-    onPreviousData: () -> Unit,
-    onImport: () -> Unit,
-    onBackup: () -> Unit,
-    onBack: () -> Unit,
-    backupError: String?,
-) {
-    OnboardingPage(
-        badge = { PageBadge(painterResource(R.drawable.download)) },
-        title = stringResource(R.string.onb_import_title),
-        subtitle = stringResource(R.string.onb_import_mode_subtitle),
-        footer = { OnbButton(stringResource(R.string.onb_go_back), onClick = onBack, style = OnbButtonStyle.Secondary) },
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OnbChoiceCard(
-                icon = painterResource(R.drawable.restore),
-                title = stringResource(R.string.onb_import_previous_title),
-                description = stringResource(R.string.onb_import_previous_desc),
-                onClick = onPreviousData,
-            )
-            OnbChoiceCard(
-                icon = painterResource(R.drawable.playlist_add),
-                title = stringResource(R.string.onb_import),
-                description = stringResource(R.string.onb_import_desc),
-                onClick = onImport,
-            )
-            OnbChoiceCard(
-                icon = painterResource(R.drawable.backup),
-                title = stringResource(R.string.onb_import_backup_title),
-                description = stringResource(R.string.onb_import_backup_desc),
-                onClick = onBackup,
-            )
-            if (backupError != null) {
-                Text(backupError, color = Color(0xFFFF8A80), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-}
-
 // ---- 2b. bringing previous data over ----
 
 @Composable
@@ -168,12 +122,21 @@ internal fun RestoringPage(step: TransferStep, manifest: TransferManifest?) {
 
 // ---- 3. provider ----
 
-/** onPasteLink adds the "or import from a playlist link" choice under the providers */
+/** onPasteLink adds the "or import from a playlist link" choice under the providers, onCsv the "import from .csv" one */
 @Composable
-internal fun ProviderListPage(onPick: (AccountService) -> Unit, onBack: () -> Unit, onPasteLink: (() -> Unit)? = null) {
+internal fun ProviderListPage(
+    onPick: (AccountService) -> Unit,
+    onBack: () -> Unit,
+    onPasteLink: (() -> Unit)? = null,
+    onCsv: (() -> Unit)? = null,
+    title: String = stringResource(R.string.onb_select_provider),
+    subtitle: String? = null,
+    error: String? = null,
+) {
     OnboardingPage(
         badge = { PageBadge(painterResource(R.drawable.library_music)) },
-        title = stringResource(R.string.onb_select_provider),
+        title = title,
+        subtitle = subtitle,
         footer = { OnbButton(stringResource(R.string.onb_go_back), onClick = onBack, style = OnbButtonStyle.Secondary) },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -182,7 +145,6 @@ internal fun ProviderListPage(onPick: (AccountService) -> Unit, onBack: () -> Un
                 AccountService.APPLE_MUSIC to stringResource(R.string.onb_provider_apple_desc),
                 AccountService.YOUTUBE_MUSIC to stringResource(R.string.onb_provider_youtube_desc),
                 AccountService.TIDAL to stringResource(R.string.onb_provider_tidal_desc),
-                AccountService.SOUNDCLOUD to "Liked tracks and playlists (public & private)",
             ).forEach { (service, description) ->
                 OnbCard(modifier = Modifier.fillMaxWidth(), onClick = { onPick(service) }, shape = RoundedCornerShape(20.dp)) {
                     Row(
@@ -198,8 +160,8 @@ internal fun ProviderListPage(onPick: (AccountService) -> Unit, onBack: () -> Un
                     }
                 }
             }
+            if (onPasteLink != null || onCsv != null) OrDivider()
             if (onPasteLink != null) {
-                OrDivider()
                 OnbCard(modifier = Modifier.fillMaxWidth(), onClick = onPasteLink, shape = RoundedCornerShape(20.dp)) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -214,29 +176,49 @@ internal fun ProviderListPage(onPick: (AccountService) -> Unit, onBack: () -> Un
                     }
                 }
             }
+            if (onCsv != null) {
+                OnbCard(modifier = Modifier.fillMaxWidth(), onClick = onCsv, shape = RoundedCornerShape(20.dp)) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // tunemymusic is where most of these files come from, so its mark says what to export
+                        Image(
+                            painter = painterResource(R.drawable.tune_my_music),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)),
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Text(stringResource(R.string.onb_import_csv_title), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+            if (error != null) {
+                Text(error, color = OnbError, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }
 
-/** a thin line either side of "or", between signing in and pasting a link */
+/** a thin line either side of "or", between signing in and the other ways in */
 @Composable
-private fun OrDivider() {
+internal fun OrDivider() {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp),
     ) {
-        val wp = LocalWallpaperPalette.current
-        Box(Modifier.weight(1f).height(1.dp).background(wp?.divider ?: Onb.Card))
+        Box(Modifier.weight(1f).height(1.dp).background(Onb.Card))
         Text(
             text = stringResource(R.string.onb_or),
-            color = wp?.onSurfaceVariant ?: Onb.Muted,
+            color = Onb.Muted,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 14.dp),
         )
-        Box(Modifier.weight(1f).height(1.dp).background(wp?.divider ?: Onb.Card))
+        Box(Modifier.weight(1f).height(1.dp).background(Onb.Card))
     }
 }
 
@@ -637,85 +619,5 @@ internal fun BlurWarningPage(
                     .padding(horizontal = side, vertical = 18.dp),
             )
         }
-    }
-}
-
-// ---- 10. last one ----
-
-@Composable
-internal fun LastOnePage(
-    autoCrossfade: Boolean,
-    onAutoCrossfadeChange: (Boolean) -> Unit,
-    aiArtistFilter: Boolean,
-    onAiArtistFilterChange: (Boolean) -> Unit,
-    onNext: () -> Unit,
-) {
-    OnboardingPage(
-        badge = { PageBadge(painterResource(R.drawable.tune)) },
-        title = stringResource(R.string.onb_last_one),
-        subtitle = stringResource(R.string.onb_last_one_subtitle),
-        footer = { OnbButton(stringResource(R.string.onb_next_lower), onClick = onNext) },
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OnbToggleCard(
-                title = stringResource(R.string.onb_auto_crossfade_title),
-                description = stringResource(R.string.onb_auto_crossfade_desc),
-                checked = autoCrossfade,
-                onCheckedChange = onAutoCrossfadeChange,
-                header = { CrossfadeBanner() },
-            )
-            OnbToggleCard(
-                title = stringResource(R.string.onb_ai_filter_title),
-                description = stringResource(R.string.onb_ai_filter_desc),
-                checked = aiArtistFilter,
-                onCheckedChange = onAiArtistFilterChange,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun BatteryOptimizationPage(
-    ignoring: Boolean,
-    onRequest: () -> Unit,
-    onContinue: () -> Unit,
-) {
-    OnboardingPage(
-        badge = { PageBadge(painterResource(R.drawable.warning)) },
-        title = "Keep Mochy running smoothly",
-        subtitle = "Turning off battery optimization prevents background crashes, stopped playback, and interrupted cloud backups.",
-        footer = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OnbButton(
-                    text = if (ignoring) "Continue" else "Turn off battery optimization",
-                    onClick = if (ignoring) onContinue else onRequest,
-                )
-                if (!ignoring) {
-                    Text(
-                        text = "Not now",
-                        color = Onb.Muted,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(50))
-                            .clickable(onClick = onContinue)
-                            .padding(vertical = 10.dp),
-                    )
-                }
-            }
-        },
-    ) {
-        OnbToggleCard(
-            title = if (ignoring) "Unrestricted background activity" else "Battery optimization is active",
-            description = if (ignoring) {
-                "Android will not force-close Mochy while playing music or restoring backups."
-            } else {
-                "Recommended on all devices, especially phones with 4 GB RAM or aggressive power saving. You can change this anytime in Settings."
-            },
-            checked = ignoring,
-            onCheckedChange = { if (!ignoring) onRequest() },
-        )
     }
 }

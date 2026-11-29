@@ -259,6 +259,8 @@ fun LyricsGlowLine(
     blend: LyricsBackdropBlend? = null,
     // read inside graphicsLayer/draw so scroll start/stop suppresses blur and wave without recomposing every row
     suppressEffectsProvider: () -> Boolean = { suppressEffects },
+    // only the blur steps aside, for as long as someone is reading around the page
+    holdSharpProvider: () -> Boolean = { false },
 ) {
     val wordMotion = motionStyle.risesWords
     val targetAlpha = restingAlphaOf(state)
@@ -377,7 +379,7 @@ fun LyricsGlowLine(
                     pivotFractionY = 0.5f,
                 )
 
-                if (blend == null) renderEffect = if (suppressEffectsProvider()) null else blurEffectForRadius(blurRadiusState.value)
+                if (blend == null) renderEffect = if (suppressEffectsProvider() || holdSharpProvider()) null else blurEffectForRadius(blurRadiusState.value)
             }
             .then(
                 if (blend != null) {
@@ -399,7 +401,7 @@ fun LyricsGlowLine(
                                 else -> 1f + (SweepSoftBoost - 1f) * waveAmplitudeState.value
                             }
                         },
-                        blur = { if (suppressEffectsProvider()) null else blurEffectForRadius(blurRadiusState.value) },
+                        blur = { if (suppressEffectsProvider() || holdSharpProvider()) null else blurEffectForRadius(blurRadiusState.value) },
                         moving = { scaleState.value; dropState.value },
                         needsLitLayer = litOrLingering,
                         needsBoostLayer = sweepsWords && litOrLingering,

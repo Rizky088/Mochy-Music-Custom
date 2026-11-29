@@ -376,6 +376,7 @@ class MainActivity : ComponentActivity() {
         // drop the recorded backdrop display list and idle video players while the window is hidden
         rootGlassState?.discard()
         com.mochyy.mochymusic.ui.player.video.YouTubeVideoSessions.releaseIdle()
+        if (!isChangingConfigurations) (application as? App)?.let { com.mochyy.mochymusic.utils.AppMemory.onWindowHidden(it, it.applicationScope) }
         unbindService(serviceConnection)
         super.onStop()
     }
@@ -400,6 +401,28 @@ class MainActivity : ComponentActivity() {
         playerConnection = null
         // closed for good while the music plays on: the covers decoded for this screen have nothing left to show on
         if (isFinishing) coil3.SingletonImageLoader.get(this).memoryCache?.clear()
+    }
+
+    // only a phone with something paired can be steering anything, so nothing of the link wakes up for everyone else
+    private fun steeringRemote(): com.mochyy.mochymusic.link.remote.RemoteControl? {
+        if (isTelevision() || !com.mochyy.mochymusic.link.phone.PhoneLinkHost.hasPairedDevices(this)) return null
+        return dagger.hilt.android.EntryPointAccessors.fromApplication(
+            applicationContext,
+            com.mochyy.mochymusic.link.remote.RemoteControlEntryPoint::class.java,
+        ).remoteControl()
+    }
+
+    // steering a device and playing nothing here, the volume keys turn that device up and down like its own remote
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code == android.view.KeyEvent.KEYCODE_VOLUME_UP || code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) {
+            val remote = steeringRemote()
+            if (remote != null && remote.takesVolumeKeys()) {
+                if (event.action == android.view.KeyEvent.ACTION_DOWN) remote.stepVolume(up = code == android.view.KeyEvent.KEYCODE_VOLUME_UP)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     // home can show the same playlist in two rows, so the card under the finger claims the page's grow animation before the tap lands
@@ -913,6 +936,11 @@ class MainActivity : ComponentActivity() {
                 // install that has never actually shown the wizard. Kept as state because
                 // finishing the wizard writes the marker and must dismiss it right away.
                 var onboardedHere by remember { mutableStateOf(hasOnboardedOnThisInstall(context)) }
+                // with more than one profile, who's listening is asked before the intro plays
+                var choosingProfile by remember { mutableStateOf(com.mochyy.mochymusic.ui.screens.profiles.ProfileGate.needed(context)) }
+                val profileSheet = remember { com.mochyy.mochymusic.ui.screens.profiles.ProfileSheetController() }
+                // a restore from setup restarts mochy with setup already marked done, so setup comes back once for the tutorial and the card
+                var finishingSetup by remember { mutableStateOf(com.mochyy.mochymusic.viewmodels.OnboardingViewModel.isResumingAfterRestore(context)) }
 
 
                 CompositionLocalProvider(
@@ -934,6 +962,7 @@ class MainActivity : ComponentActivity() {
                     LocalSwipeToSong provides swipeToSong,
                     LocalLaunchIntro provides launchIntro,
                     com.mochyy.mochymusic.ui.component.LocalBlurQuality provides blurQuality,
+                    com.mochyy.mochymusic.ui.screens.profiles.LocalProfileSheet provides profileSheet,
                 ) {
                     com.mochyy.mochymusic.ui.component.PopupSheetHost(
                         states = listOf(
@@ -953,20 +982,24 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                     com.mochyy.mochymusic.ui.screens.donate.DonatePromptScheduler(
-                        enabled = setupCompleted && onboardedHere && !forceShowSetup,
+                        enabled = setupCompleted && onboardedHere && !forceShowSetup && !finishingSetup,
                     )
                         SetupWizardContainer(
-                            isVisible = !setupCompleted || !onboardedHere || forceShowSetup,
+                            isVisible = !setupCompleted || !onboardedHere || forceShowSetup || finishingSetup,
                             onSetupCompleted = { username, uri ->
                                 markOnboardedOnThisInstall(context)
                                 onboardedHere = true
+                                finishingSetup = false
                                 coroutineScope.launch(Dispatchers.IO) {
                                     val savedUriStr = uri?.let { com.mochyy.mochymusic.ui.screens.profile.ProfileStore.copyPhoto(context, it) }.orEmpty()
 
                                     dataStore.updateData { prefs ->
                                         prefs.toMutablePreferences().apply {
                                             set(com.mochyy.mochymusic.constants.SetupCompletedKey, true)
-                                            set(com.mochyy.mochymusic.constants.UsernameKey, username)
+                                            // finishing after a restore hands back the restored name, which a blank one must not wipe
+                                            if (username.isNotBlank()) {
+                                                set(com.mochyy.mochymusic.constants.UsernameKey, username)
+                                            }
                                             if (savedUriStr.isNotEmpty()) {
                                                 set(com.mochyy.mochymusic.constants.ProfilePicUriKey, savedUriStr)
                                             }
@@ -1373,6 +1406,9 @@ class MainActivity : ComponentActivity() {
 
                     HomeUpdatePrompt(currentRoute = currentRoute)
 
+                    // holding the id card on the Mochy page opens this, the card flies into it
+                    com.mochyy.mochymusic.ui.screens.profiles.ProfileSheetHost(profileSheet)
+
                     sharedSong?.let { song ->
                         playerConnection?.let {
                             Dialog(
@@ -1401,8 +1437,14 @@ class MainActivity : ComponentActivity() {
 
                     LaunchIntroOverlay(
                         state = launchIntro,
-                        essentialsReady = playerConnection != null && themeSettled,
+                        essentialsReady = playerConnection != null && themeSettled && !choosingProfile,
+                        hold = choosingProfile,
                     )
+
+                    // over the intro's mark, which holds still until someone's picked and then flies as usual
+                    if (choosingProfile) {
+                        com.mochyy.mochymusic.ui.screens.profiles.WhosListening(onDone = { choosingProfile = false })
+                    }
 
                 }
             }
@@ -1706,6 +1748,11 @@ private fun HomeUpdatePrompt(currentRoute: String?) {
     if (noticeHidden) return
 
     val updateState by com.mochyy.mochymusic.ui.screens.update.rememberUpdateState()
+    // once the new mochy is out its migration sheet asks first; waiting for that answer keeps this app's update sheet from flashing up before it
+    val newMochyState by com.mochyy.mochymusic.ui.screens.update.rememberNewMochyState()
+    if (newMochyState is com.mochyy.mochymusic.core.updater.UpdateState.Checking) return
+    if (com.mochyy.mochymusic.ui.screens.update.HomeNewMochyPrompt(newMochyState)) return
+
     val (snoozedAt, setSnoozedAt) = rememberPreference(
         com.mochyy.mochymusic.constants.UpdatePromptSnoozedAtKey,
         defaultValue = 0L,

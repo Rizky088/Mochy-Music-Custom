@@ -181,7 +181,7 @@ class SourceModules @Inject constructor(
                 if (result == null && answer.isActive) android.util.Log.i(Tag, "$id took longer than ${ModuleTimeoutMs / 1000} s for ${track?.title}, moving on")
                 when (result) {
                     is ResolveResult.Found -> {
-                        val safe = ModuleUrlGuard.sanitizeStream(result.stream) ?: continue
+                        val safe = ModuleUrlGuard.sanitizeStream(result.stream, id) ?: continue
                         if (!accept(id, safe)) continue
                         android.util.Log.i(Tag, "$id: ${track?.title} -> ${safe.matched.title} (${safe.qualityLabel})")
                         return@withContext Route.Module(module, safe)

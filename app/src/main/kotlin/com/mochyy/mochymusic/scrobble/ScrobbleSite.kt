@@ -1,10 +1,5 @@
-// ScrobbleSite.kt
-
 package com.mochyy.mochymusic.scrobble
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.datastore.preferences.core.Preferences
 import com.mochyy.mochymusic.BuildConfig
 import com.mochyy.mochymusic.constants.EnableLastFMScrobblingKey
@@ -18,32 +13,33 @@ import com.mochyy.mochymusic.constants.ListenBrainzTokenKey
 import com.mochyy.mochymusic.constants.ListenBrainzUsernameKey
 import com.music.lastfm.Audioscrobbler
 
-/**
- * The services Mochy scrobbles to: Last.fm, Libre.fm, and ListenBrainz.
- * Last.fm also supports user-supplied Pro API keys in Mochy Ext when build-time keys are absent.
- */
+// the services mochy scrobbles to, each carrying its settings keys, profile links and api client
 enum class ScrobbleSite(
     val label: String,
     val sessionKey: Preferences.Key<String>,
     val usernameKey: Preferences.Key<String>,
-    /** Scrobbling on or paused, with the account kept either way. */
     val enabledKey: Preferences.Key<Boolean>,
+    val authMode: ScrobbleAuthMode,
     private val profilePage: String,
-    /** where someone without an account makes one */
     val signUpUrl: String,
-    private val defaultApi: Audioscrobbler,
+    val tokenUrl: String?,
+    val backend: ScrobbleBackend,
 ) {
     LASTFM(
         label = "Last.fm",
         sessionKey = LastFMSessionKey,
         usernameKey = LastFMUsernameKey,
         enabledKey = EnableLastFMScrobblingKey,
+        authMode = ScrobbleAuthMode.PASSWORD,
         profilePage = "https://www.last.fm/user/",
         signUpUrl = "https://www.last.fm/join",
-        defaultApi = Audioscrobbler(
-            apiRoot = "https://ws.audioscrobbler.com/2.0/",
-            apiKey = BuildConfig.LASTFM_API_KEY,
-            secret = BuildConfig.LASTFM_SECRET,
+        tokenUrl = null,
+        backend = AudioscrobblerBackend(
+            Audioscrobbler(
+                apiRoot = "https://ws.audioscrobbler.com/2.0/",
+                apiKey = BuildConfig.LASTFM_API_KEY,
+                secret = BuildConfig.LASTFM_SECRET,
+            ),
         ),
     ),
     LIBREFM(
@@ -51,13 +47,17 @@ enum class ScrobbleSite(
         sessionKey = LibreFmSessionKey,
         usernameKey = LibreFmUsernameKey,
         enabledKey = EnableLibreFmScrobblingKey,
+        authMode = ScrobbleAuthMode.PASSWORD,
         profilePage = "https://libre.fm/user/",
         signUpUrl = "https://libre.fm/register.php",
-        defaultApi = Audioscrobbler(
-            apiRoot = "https://libre.fm/2.0/",
-            apiKey = BuildConfig.LIBREFM_API_KEY,
-            secret = BuildConfig.LIBREFM_SECRET,
-            signsInWithToken = true,
+        tokenUrl = null,
+        backend = AudioscrobblerBackend(
+            Audioscrobbler(
+                apiRoot = "https://libre.fm/2.0/",
+                apiKey = BuildConfig.LIBREFM_API_KEY,
+                secret = BuildConfig.LIBREFM_SECRET,
+                signsInWithToken = true,
+            ),
         ),
     ),
     LISTENBRAINZ(
@@ -65,40 +65,12 @@ enum class ScrobbleSite(
         sessionKey = ListenBrainzTokenKey,
         usernameKey = ListenBrainzUsernameKey,
         enabledKey = EnableListenBrainzScrobblingKey,
+        authMode = ScrobbleAuthMode.TOKEN,
         profilePage = "https://listenbrainz.org/user/",
         signUpUrl = "https://listenbrainz.org/login/",
-        defaultApi = Audioscrobbler(
-            apiRoot = ListenBrainzClient.DefaultServerUrl,
-            apiKey = "listenbrainz",
-            secret = "listenbrainz",
-        ),
+        tokenUrl = "https://listenbrainz.org/settings/",
+        backend = ListenBrainzClient(),
     );
 
-    val api: Audioscrobbler
-        get() = if (this == LASTFM && customLastFmKey.isNotBlank() && customLastFmSecret.isNotBlank()) {
-            Audioscrobbler(
-                apiRoot = "https://ws.audioscrobbler.com/2.0/",
-                apiKey = customLastFmKey,
-                secret = customLastFmSecret,
-            )
-        } else {
-            defaultApi
-        }
-
     fun profileUrl(username: String) = profilePage + username
-
-    companion object {
-        var customLastFmKey by mutableStateOf("")
-            private set
-        var customLastFmSecret by mutableStateOf("")
-            private set
-
-        val hasBuiltInLastFmKey: Boolean
-            get() = BuildConfig.LASTFM_API_KEY.isNotBlank() && BuildConfig.LASTFM_SECRET.isNotBlank()
-
-        fun updateLastFmCustomCredentials(apiKey: String, secret: String) {
-            customLastFmKey = apiKey.trim()
-            customLastFmSecret = secret.trim()
-        }
-    }
 }
