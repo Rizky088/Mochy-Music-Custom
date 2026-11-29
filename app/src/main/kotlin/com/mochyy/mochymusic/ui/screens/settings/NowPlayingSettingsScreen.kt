@@ -12,8 +12,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -26,6 +28,8 @@ import com.mochyy.mochymusic.constants.CanvasSource
 import com.mochyy.mochymusic.constants.CanvasThumbnailAnimationKey
 import com.mochyy.mochymusic.constants.CanvasWifiOnlyKey
 import com.mochyy.mochymusic.constants.DisableVideoAutoplayKey
+import com.mochyy.mochymusic.constants.KeepCanvasesKey
+import com.mochyy.mochymusic.constants.NotificationLyricsKey
 import com.mochyy.mochymusic.constants.LyricsHighBloomKey
 import com.mochyy.mochymusic.constants.LyricsSoftLightKey
 import com.mochyy.mochymusic.constants.LyricsMotionStyle
@@ -43,16 +47,20 @@ import com.mochyy.mochymusic.constants.VideoQualityKey
 import com.mochyy.mochymusic.constants.YouTubeCaptionTranslationKey
 import com.mochyy.mochymusic.constants.YtVideoBackgroundLyricsSyncKey
 import com.mochyy.mochymusic.floating.rememberFloatingLyricsSwitch
+import com.mochyy.mochymusic.playback.IslandLyricsSupported
+import com.mochyy.mochymusic.playback.rememberIslandLyricsSwitch
 import com.mochyy.mochymusic.ui.component.LocalZoomOutOverlayState
 import com.mochyy.mochymusic.ui.component.SettingsHighlight
 import com.mochyy.mochymusic.ui.component.SettingsItem
 import com.mochyy.mochymusic.ui.component.SubSettingsScaffold
 import com.mochyy.mochymusic.ui.component.SubSettingsSearchBar
 import com.mochyy.mochymusic.ui.player.SoftLightSupported
+import com.mochyy.mochymusic.ui.player.forgetKeptCanvases
 import com.mochyy.mochymusic.ui.screens.audiolab.LabSelect
 import com.mochyy.mochymusic.ui.screens.settings.integrations.spotify.SpotifyRoute
 import com.mochyy.mochymusic.utils.rememberEnumPreference
 import com.mochyy.mochymusic.utils.rememberPreference
+import kotlinx.coroutines.launch
 
 const val NowPlayingSettingsRoute = "now_playing_settings"
 
@@ -116,6 +124,8 @@ private fun lyricsItems(): List<SettingsItem> {
     val (softLight, onSoftLightChange) = rememberPreference(LyricsSoftLightKey, defaultValue = true)
     val (lyricsStyle) = rememberEnumPreference(LyricsMotionStyleKey, defaultValue = LyricsMotionStyle.MOTION)
     val (floatingLyrics, onFloatingLyricsChange) = rememberFloatingLyricsSwitch()
+    val (notificationLyrics, onNotificationLyricsChange) = rememberPreference(NotificationLyricsKey, defaultValue = false)
+    val (islandLyrics, onIslandLyricsChange) = rememberIslandLyricsSwitch()
     return listOf(
         switchItem(
             key = "Translations from YouTube",
@@ -179,6 +189,23 @@ private fun lyricsItems(): List<SettingsItem> {
             icon = painterResource(R.drawable.lyrics),
             checked = floatingLyrics,
             onCheckedChange = onFloatingLyricsChange,
+        ),
+        switchItem(
+            key = "Lyrics in the notification",
+            title = stringResource(R.string.settings_notification_lyrics),
+            description = stringResource(R.string.settings_notification_lyrics_desc),
+            icon = painterResource(R.drawable.lyrics),
+            checked = notificationLyrics,
+            onCheckedChange = onNotificationLyricsChange,
+        ),
+        switchItem(
+            key = "Lyrics on the island",
+            title = stringResource(R.string.settings_island_lyrics),
+            description = stringResource(R.string.settings_island_lyrics_desc),
+            icon = painterResource(R.drawable.lyrics),
+            checked = islandLyrics,
+            onCheckedChange = onIslandLyricsChange,
+            visible = IslandLyricsSupported,
         ),
     )
 }
@@ -251,6 +278,9 @@ private fun canvasItems(navController: NavController): List<SettingsItem> {
     val (canvasEnabled, onCanvasEnabledChange) = rememberPreference(CanvasThumbnailAnimationKey, defaultValue = true)
     val (canvasWifiOnly, onCanvasWifiOnlyChange) = rememberPreference(CanvasWifiOnlyKey, defaultValue = true)
     val (canvasBest, onCanvasBestChange) = rememberPreference(CanvasBestQualityKey, defaultValue = true)
+    val (keepCanvases, onKeepCanvasesChange) = rememberPreference(KeepCanvasesKey, defaultValue = true)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val (canvasOrder, onCanvasOrderChange) = rememberEnumPreference(CanvasOrderKey, defaultValue = CanvasOrder.APPLE_TIDAL_SPOTIFY)
     val (spotifyCanvas) = rememberPreference(SpotifyCanvasKey, defaultValue = false)
     val canvasSourceNames = mapOf(
@@ -310,6 +340,19 @@ private fun canvasItems(navController: NavController): List<SettingsItem> {
             icon = rememberVectorPainter(Icons.Rounded.HighQuality),
             checked = canvasBest,
             onCheckedChange = onCanvasBestChange,
+            subOptionOf = canvasEnabled,
+        ),
+        switchItem(
+            key = "Keep animated covers",
+            title = stringResource(R.string.canvas_keep),
+            description = stringResource(R.string.canvas_keep_desc),
+            icon = painterResource(R.drawable.cached),
+            checked = keepCanvases,
+            onCheckedChange = { on ->
+                onKeepCanvasesChange(on)
+                // off frees the space at once instead of leaving the old covers behind
+                if (!on) scope.launch { forgetKeptCanvases(context) }
+            },
             subOptionOf = canvasEnabled,
         ),
     )

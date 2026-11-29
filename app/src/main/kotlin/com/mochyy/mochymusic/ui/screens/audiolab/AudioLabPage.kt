@@ -164,7 +164,7 @@ fun AudioLabPage(
                                     // black to the bottom even when there's little on the page
                                     .heightIn(min = viewport - headerDp + SheetCorner)
                                     // drawn round, never clipped: a two-corner clip is a path, and compose drops every touch past 8192 px down a path
-                                    .background(SheetColor, SheetShape),
+                                    .background(LocalWallpaperPalette.current?.surfaceDeep ?: SheetColor, SheetShape),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Column(
@@ -249,7 +249,7 @@ fun LabGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(30.dp))
-            .background(Color(0xFF1A1A1C))
+            .background(LocalWallpaperPalette.current?.surfaceContainer ?: Color(0xFF1A1A1C))
             .padding(12.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
         content = content,
@@ -355,7 +355,7 @@ private fun TopScrim(scroll: ScrollState, headerHeight: Int, statusTop: Dp) {
                 val reach = headerHeight - (statusTop + 64.dp).toPx()
                 alpha = ((scroll.value - reach) / 48.dp.toPx()).coerceIn(0f, 1f)
             }
-            .background(Brush.verticalGradient(listOf(Color.Black, Color.Black.copy(alpha = 0.85f), Color.Transparent))),
+            .background(Brush.verticalGradient(listOf(LocalWallpaperPalette.current?.surfaceDeep ?: Color.Black, (LocalWallpaperPalette.current?.surfaceDeep ?: Color.Black).copy(alpha = 0.85f), Color.Transparent))),
     )
 }
 

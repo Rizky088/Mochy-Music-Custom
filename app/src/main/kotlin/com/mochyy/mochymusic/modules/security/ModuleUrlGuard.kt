@@ -12,6 +12,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import timber.log.Timber
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.Inet6Address
@@ -250,13 +251,51 @@ internal object ModuleUrlGuard {
         return null
     }
 
+    private const val MaxDashDataUriBytes = 2 * 1024 * 1024
+    private const val DashDataPrefix = "data:application/dash+xml;base64,"
+
+    @Volatile
+    private var moduleDataRoot: File? = null
+
+    fun setModuleDataRoot(filesDir: File) {
+        moduleDataRoot = runCatching { File(filesDir, "module_data").canonicalFile }.getOrNull()
+    }
+
+    private fun isSafeDashDataUri(raw: String): Boolean {
+        if (!raw.startsWith(DashDataPrefix, ignoreCase = true)) return false
+        val payload = raw.substring(DashDataPrefix.length)
+        if (payload.isEmpty() || payload.length > MaxDashDataUriBytes) return false
+        return payload.all { c ->
+            c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' ||
+                c == '+' || c == '/' || c == '=' || c == '-' || c == '_' || c == '\n' || c == '\r'
+        }
+    }
+
+    private fun isSafeModuleDataFileUri(raw: String, moduleId: String? = null): Boolean {
+        if (!raw.startsWith("file://", ignoreCase = true)) return false
+        val root = moduleDataRoot ?: return false
+        val uri = runCatching { URI(raw) }.getOrNull() ?: return false
+        if (!uri.authority.isNullOrEmpty()) return false
+        val path = uri.path?.takeIf { it.isNotBlank() } ?: return false
+        val canonical = runCatching { File(path).canonicalFile }.getOrNull() ?: return false
+        val allowedRoot = if (!moduleId.isNullOrBlank()) {
+            File(root, ModuleSanitizer.safeSegment(moduleId)).canonicalFile
+        } else {
+            root
+        }
+        val prefix = allowedRoot.path.trimEnd(File.separatorChar) + File.separatorChar
+        return canonical.path.startsWith(prefix) && canonical.isFile
+    }
+
     // strips shady stream urls/headers before exoplayer or downloads ever touch them
-    fun sanitizeStream(stream: SourceStream): SourceStream? {
-        if (!isSafeRemoteUrl(stream.url)) {
+    fun sanitizeStream(stream: SourceStream, moduleId: String? = null): SourceStream? {
+        val url = stream.url.trim()
+        val allowed = isSafeRemoteUrl(url) || isSafeDashDataUri(url) || isSafeModuleDataFileUri(url, moduleId)
+        if (!allowed) {
             Timber.tag(Tag).w("rejected unsafe stream url from %s", stream.sourceLabel)
             return null
         }
-        if (SecretGuard.containsSecret(stream.url)) {
+        if (SecretGuard.containsSecret(url)) {
             Timber.tag(Tag).w("blocked secret leak in stream url from %s", stream.sourceLabel)
             return null
         }

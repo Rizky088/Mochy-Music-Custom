@@ -168,6 +168,7 @@ class ModuleRegistry @Inject constructor(
     val entries: StateFlow<List<ModuleEntry>> = _entries.asStateFlow()
 
     init {
+        ModuleUrlGuard.setModuleDataRoot(context.filesDir)
         // the module player picked last time, kept here beside the switches
         ActiveSkin.restorePick(prefs.getString(PlayerPickKey, null).orEmpty())
         ActiveSkin.onPick = { key -> prefs.edit { putString(PlayerPickKey, key) } }
@@ -451,7 +452,7 @@ class ModuleRegistry @Inject constructor(
             if (manifest.bringsAudio) add(ModuleFeature.AudioProcessor)
         }
         val name = manifest.name.ifBlank { manifest.id }
-        return LinkCheck.Ready(null, text, name, adds, module(manifest.id) != null, fileNameOf(uri), uri, root, code = apk)
+        return LinkCheck.Ready(null, text, name, adds, module(manifest.id) != null, fileNameOf(uri), uri, root, code = apk, untrustedCode = !trusted, signerFingerprint = fingerprint)
     }
 
     // the zip's manifest.json and the folder it sits in, at its root or in the one folder most zip tools wrap things in

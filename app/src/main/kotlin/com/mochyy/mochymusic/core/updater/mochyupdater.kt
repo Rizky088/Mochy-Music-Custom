@@ -619,7 +619,7 @@ suspend fun checkForUpdate(
 ) {
     withContext(Dispatchers.IO) {
         try {
-            val url = URL("https://api.github.com/repos/Rizky088/Mochy-Music-Custom/releases")
+            val url = URL("https://mochy-ext-updates.prabandaririzky.workers.dev/repos/Rizky088/Mochy-Music-Custom/releases")
             val json = url.openStream().bufferedReader().use { it.readText() }
             val releases = JSONArray(json)
 
