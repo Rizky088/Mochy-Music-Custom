@@ -282,6 +282,7 @@ fun CaptureWebContent(
         settings.displayZoomControls = false
         val rawAgent = settings.userAgentString
         val mobileUa = chromeUserAgent(rawAgent)
+        val mobileAgent = mobileUa
         val desktopAgent = desktopUserAgent(rawAgent)
         tag = mobileUa
         settings.databaseEnabled = true

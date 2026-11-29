@@ -1458,10 +1458,7 @@ val HideBottomNavScrimKey = booleanPreferencesKey("hideBottomNavScrim")
 val CustomFontPathKey = stringPreferencesKey("customFontPath")
 
 // ListenBrainz & custom Last.fm API credentials (fork)
-val ListenBrainzTokenKey = stringPreferencesKey("listenBrainzToken")
-val ListenBrainzUsernameKey = stringPreferencesKey("listenBrainzUsername")
 val ListenBrainzUrlKey = stringPreferencesKey("listenBrainzUrl")
-val EnableListenBrainzScrobblingKey = booleanPreferencesKey("enableListenBrainzScrobbling")
 val LastFmCustomApiKeyKey = stringPreferencesKey("lastFmCustomApiKey")
 val LastFmCustomSecretKey = stringPreferencesKey("lastFmCustomSecret")
 

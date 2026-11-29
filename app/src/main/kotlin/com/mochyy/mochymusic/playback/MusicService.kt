@@ -5070,11 +5070,6 @@ class MusicService :
                 }
             }
 
-            if (sync) {
-                writeAll()
-            } else {
-                scope.launch(Dispatchers.IO) { writeAll() }
-            }
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error during queue save operation")
             reportException(e)

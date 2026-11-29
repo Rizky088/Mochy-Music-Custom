@@ -16,6 +16,7 @@ import com.mochyy.mochymusic.ui.component.LocalWallpaperPalette
 
 import android.text.format.Formatter
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -237,39 +238,22 @@ private fun ModuleRow(module: FeedModule, action: BrowserAction, fetching: Boole
                 }
             }
             val showDownloads = com.mochyy.mochymusic.BuildConfig.STORE_COUNTS_URL.isNotBlank() || module.downloads > 0
-            if (by != null || showDownloads) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    by?.let {
-                        Text(
-                            it,
-                            color = BrowserSoft,
-                            fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
-                    if (showDownloads) {
-                        if (by != null) {
-                            Text("·", color = BrowserSoft, fontFamily = InterFontFamily, fontSize = 13.sp)
-                        }
-                        androidx.compose.material3.Icon(
-                            painterResource(R.drawable.download),
-                            contentDescription = null,
-                            tint = BrowserSoft,
-                            modifier = Modifier.size(12.dp),
-                        )
-                        Text(
-                            formatDownloadCount(module.downloads),
-                            color = BrowserSoft,
-                            fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                        )
-                    }
+            if (showDownloads) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    androidx.compose.material3.Icon(
+                        painterResource(R.drawable.download),
+                        contentDescription = null,
+                        tint = BrowserSoft,
+                        modifier = Modifier.size(11.dp),
+                    )
+                    Text(
+                        formatDownloadCount(module.downloads),
+                        color = BrowserSoft,
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                    )
                 }
             }
         }
