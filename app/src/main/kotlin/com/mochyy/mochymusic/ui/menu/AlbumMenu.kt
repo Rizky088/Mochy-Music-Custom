@@ -533,14 +533,7 @@ fun AlbumMenu(
                                     )
                                 },
                                 onClick = {
-                                    songs.forEach { song ->
-                                        DownloadService.sendRemoveDownload(
-                                            context,
-                                            ExoDownloadService::class.java,
-                                            song.id,
-                                            false,
-                                        )
-                                    }
+                                    ExoDownloadService.cancelPendingDownloads(context, songs.map { it.id })
                                 }
                             )
                         }

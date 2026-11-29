@@ -286,10 +286,10 @@ fun toggleSongsDownload(
     state: Int,
 ) {
     val service = com.mochyy.mochymusic.playback.ExoDownloadService::class.java
-    if (state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED ||
-        state == androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING
-    ) {
+    if (state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED) {
         songs.forEach { androidx.media3.exoplayer.offline.DownloadService.sendRemoveDownload(context, service, it.song.id, false) }
+    } else if (state == androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING) {
+        com.mochyy.mochymusic.playback.ExoDownloadService.cancelPendingDownloads(context, songs.map { it.song.id })
     } else {
         songs.forEach { song ->
             val request = androidx.media3.exoplayer.offline.DownloadRequest

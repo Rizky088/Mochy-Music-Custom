@@ -562,7 +562,7 @@ fun YouTubePlaylistMenu(
                                             )
                                         },
                                         onClick = {
-                                            showRemoveDownloadDialog = true
+                                            ExoDownloadService.cancelPendingDownloads(context, songs.map { it.id })
                                         }
                                     )
                                 }

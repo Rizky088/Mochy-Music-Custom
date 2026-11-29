@@ -38,6 +38,16 @@ class ExoDownloadService : DownloadService(
                     downloadManager.removeDownload(download.request.id)
                 }
         }
+        if (intent?.action == REMOVE_PENDING_DOWNLOADS) {
+            val ids = intent.getStringArrayListExtra(EXTRA_DOWNLOAD_IDS)?.toSet().orEmpty()
+            val live = downloadUtil.downloads.value
+            ids.forEach { id ->
+                val state = live[id]?.state
+                if (state != null && state != Download.STATE_COMPLETED) {
+                    downloadManager.removeDownload(id)
+                }
+            }
+        }
         return super.onStartCommand(intent, flags, startId)
     }
 
@@ -106,5 +116,15 @@ class ExoDownloadService : DownloadService(
         const val NOTIFICATION_ID = 1
         const val JOB_ID = 1
         const val REMOVE_ALL_PENDING_DOWNLOADS = "REMOVE_ALL_PENDING_DOWNLOADS"
+        const val REMOVE_PENDING_DOWNLOADS = "REMOVE_PENDING_DOWNLOADS"
+        const val EXTRA_DOWNLOAD_IDS = "EXTRA_DOWNLOAD_IDS"
+
+        fun cancelPendingDownloads(context: Context, songIds: Collection<String>) {
+            if (songIds.isEmpty()) return
+            val intent = Intent(context, ExoDownloadService::class.java)
+                .setAction(REMOVE_PENDING_DOWNLOADS)
+                .putStringArrayListExtra(EXTRA_DOWNLOAD_IDS, ArrayList(songIds))
+            runCatching { context.startService(intent) }
+        }
     }
 }

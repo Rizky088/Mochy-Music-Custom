@@ -506,7 +506,7 @@ fun PlaylistMenu(
                                             )
                                         },
                                         onClick = {
-                                            showRemoveDownloadDialog = true
+                                            ExoDownloadService.cancelPendingDownloads(context, songs.map { it.id })
                                         }
                                     )
                                 }

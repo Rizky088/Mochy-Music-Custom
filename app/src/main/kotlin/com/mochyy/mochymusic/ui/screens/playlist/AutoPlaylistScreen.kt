@@ -335,9 +335,7 @@ fun AutoPlaylistScreen(
                         when (downloadState) {
                             Download.STATE_COMPLETED -> showRemoveDownloadDialog = true
                             Download.STATE_DOWNLOADING -> {
-                                current.forEach { song ->
-                                    DownloadService.sendRemoveDownload(context, ExoDownloadService::class.java, song.song.id, false)
-                                }
+                                ExoDownloadService.cancelPendingDownloads(context, current.map { it.song.id })
                             }
                             else -> {
                                 // imported files have no YouTube id to download from

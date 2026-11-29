@@ -493,14 +493,7 @@ fun YouTubeAlbumMenu(
                                     )
                                 },
                                 onClick = {
-                                    album?.songs?.forEach { song ->
-                                        DownloadService.sendRemoveDownload(
-                                            context,
-                                            ExoDownloadService::class.java,
-                                            song.id,
-                                            false,
-                                        )
-                                    }
+                                    ExoDownloadService.cancelPendingDownloads(context, album?.songs?.map { it.id }.orEmpty())
                                 }
                             )
                         }

@@ -525,9 +525,7 @@ fun LocalPlaylistScreen(
                         when (downloadState) {
                             Download.STATE_COMPLETED -> showRemoveDownloadDialog = true
                             Download.STATE_DOWNLOADING -> {
-                                songs.forEach { song ->
-                                    DownloadService.sendRemoveDownload(context, ExoDownloadService::class.java, song.song.id, false)
-                                }
+                                ExoDownloadService.cancelPendingDownloads(context, songs.map { it.song.id })
                             }
                             else -> {
                                 // imported files are already on the phone, with nothing online to download
