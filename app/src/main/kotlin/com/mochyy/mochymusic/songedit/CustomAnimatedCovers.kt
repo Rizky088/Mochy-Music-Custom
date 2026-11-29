@@ -36,8 +36,8 @@ object CustomAnimatedCovers {
 
     @Volatile
     private var loaded = false
-    private val _all = MutableStateFlow>(emptyMap())
-    val all: StateFlow> = _all.asStateFlow()
+    private val _all = MutableStateFlow<Map<String, CustomAnimatedCover>>(emptyMap())
+    val all: StateFlow<Map<String, CustomAnimatedCover>> = _all.asStateFlow()
 
     fun ensureLoaded(context: Context) {
         if (loaded) return

@@ -101,6 +101,29 @@ internal const val AppleAutoSignInJs = """
 })();
 """
 
+
+// reads an already-signed-in tidal web session token from web storage when the page loads from cache
+private val TidalStorageProbeJs = """
+(function() {
+  try {
+    function scan(store) {
+      if (!store) return;
+      for (var i = 0; i < store.length; i++) {
+        var k = store.key(i);
+        var v = store.getItem(k);
+        if (!v || v.length < 40) continue;
+        var m = v.match(/eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/);
+        if (m) {
+          window.$BRIDGE_NAME.onHeader('authorization', 'Bearer ' + m[0], location.href);
+        }
+      }
+    }
+    scan(window.localStorage);
+    scan(window.sessionStorage);
+  } catch (e) {}
+})();
+""".trimIndent()
+
 private const val SpotifyPlayerOrigin = "https://open.spotify.com"
 private const val SpotifyLibraryUrl = "https://open.spotify.com/collection/tracks"
 
